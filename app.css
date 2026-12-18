@@ -247,3 +247,168 @@ button.zweit{margin:4px 0 0;background:var(--karte);box-shadow:var(--schatten);c
 #blatt{overscroll-behavior:contain;touch-action:pan-y}
 #blatt .griff{width:44px;height:5px;margin-top:2px;margin-bottom:14px}
 #blatt input.gross{font-size:28px;font-weight:700;padding:12px 14px;letter-spacing:-.01em}
+
+/* Wischen zum Löschen */
+.wisch{position:relative;overflow:hidden;transition:height .2s ease,margin .2s ease}
+.wisch-rot{position:absolute;inset:0;background:#d94a4a;display:flex;justify-content:flex-end}
+.wisch-knopf{margin:0;height:100%;width:92px;border-radius:0;background:transparent;color:#fff;font-size:12px;font-weight:600;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;transition:width .22s ease;padding:0}
+.wisch-knopf svg{width:20px;height:20px}
+.wisch.weit .wisch-knopf{font-size:13px}
+.wisch-vorn{position:relative;transition:transform .22s ease}
+.wisch.zieht .wisch-vorn,.wisch.zieht .wisch-knopf{transition:none}
+.kat-inhalt .wisch .posten{background:var(--karte);border-bottom:1px solid var(--linie)}
+.wisch.karte{border-radius:var(--r);margin-bottom:10px;box-shadow:var(--schatten)}
+.wisch.karte .topf{margin-bottom:0;box-shadow:none;border-radius:0}
+.wisch.weg{margin-bottom:0}
+.kat-inhalt .wisch{margin:0 -14px}
+.kat-inhalt .wisch .posten{padding-left:14px;padding-right:14px}
+
+
+/* =====================================================================
+   iOS-Stil (Liquid Glass, wie in iOS 26/27)
+   Systemfarben, große Titel, schwebende Glasleiste, Karten ohne Schatten,
+   Knöpfe in Pillenform, schwebendes Blatt.
+   ===================================================================== */
+:root{
+  --bg:#f2f2f7; --karte:#ffffff; --text:#000000; --leise:#8a8a8e; --linie:rgba(60,60,67,.16);
+  --gruen:#34c759; --gruen-hell:rgba(52,199,89,.14); --gruen-text:#248a3d; --knopf:#248a3d;
+  --rot:#ff3b30; --rot-hell:rgba(255,59,48,.12); --gelb:#ff9f0a; --gelb-hell:rgba(255,159,10,.14); --gelb-text:#b25000;
+  --feld:rgba(118,118,128,.12); --schatten:none; --r:26px;
+  --glas:rgba(255,255,255,.62); --glas-rand:rgba(255,255,255,.75); --glas-schatten:0 10px 34px rgba(0,0,0,.14),0 1px 3px rgba(0,0,0,.06);
+  --blatt-bg:rgba(242,242,247,.94); --eingabe:#ffffff;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#000000; --karte:#1c1c1e; --text:#ffffff; --leise:#98989f; --linie:rgba(84,84,88,.55);
+    --gruen:#30d158; --gruen-hell:rgba(48,209,88,.16); --gruen-text:#30d158; --knopf:#2a9d4a;
+    --rot:#ff453a; --rot-hell:rgba(255,69,58,.16); --gelb:#ffd60a; --gelb-hell:rgba(255,214,10,.14); --gelb-text:#ffd60a;
+    --feld:rgba(118,118,128,.24);
+    --glas:rgba(44,44,46,.58); --glas-rand:rgba(255,255,255,.12); --glas-schatten:0 10px 34px rgba(0,0,0,.5);
+    --blatt-bg:rgba(28,28,30,.94); --eingabe:#2c2c2e;
+  }
+}
+body{font-family:-apple-system,"SF Pro Text",BlinkMacSystemFont,system-ui,sans-serif;font-size:17px;letter-spacing:-.01em;-webkit-font-smoothing:antialiased}
+
+/* Großer Titel, beim Scrollen Glas */
+header{background:transparent;color:var(--text);padding:calc(env(safe-area-inset-top) + 10px) 20px 10px;align-items:center;
+  transition:background .2s ease,box-shadow .2s ease}
+header.glas{background:var(--glas);-webkit-backdrop-filter:saturate(1.8) blur(22px);backdrop-filter:saturate(1.8) blur(22px);box-shadow:0 .5px 0 var(--linie)}
+header h1{font-size:34px;font-weight:700;letter-spacing:.005em;line-height:1.1}
+header p{font-size:15px;color:var(--leise);margin-top:2px}
+.rund{width:44px;height:44px;background:var(--glas);color:var(--text);border:.5px solid var(--glas-rand);box-shadow:var(--glas-schatten);
+  -webkit-backdrop-filter:saturate(1.8) blur(20px);backdrop-filter:saturate(1.8) blur(20px)}
+.rund:active{background:var(--feld)}
+main{padding:6px 16px calc(env(safe-area-inset-bottom) + 118px)}
+
+/* Schwebende Glasleiste unten */
+nav{left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 10px);padding:6px;gap:2px;border-radius:999px;border:.5px solid var(--glas-rand);
+  background:var(--glas);-webkit-backdrop-filter:saturate(1.8) blur(24px);backdrop-filter:saturate(1.8) blur(24px);box-shadow:var(--glas-schatten);max-width:520px;margin:0 auto}
+nav button{border-radius:999px;padding:7px 0 6px;font-size:10px;font-weight:600;color:var(--text);transition:background .2s ease,color .2s ease}
+nav button svg{width:24px;height:24px}
+nav button.aktiv{background:var(--feld);color:var(--gruen-text)}
+
+/* Karten */
+.k,.kat,.topf,.d,.liste-k,.wisch.karte{border-radius:var(--r);box-shadow:none}
+.k{padding:18px}
+.l{font-size:15px;font-weight:600;color:var(--leise)}
+.w{font-size:28px;font-weight:700}
+.u{font-size:13px}
+.grid{gap:12px}
+.status{border-radius:16px;box-shadow:none;font-size:14px}
+.hinw{border-radius:16px}
+.titel-klein,.gruppe{font-size:20px;font-weight:700;color:var(--text);text-transform:none;letter-spacing:-.01em;margin:26px 4px 10px}
+.titel-klein.zeile-sb span:last-child{font-size:15px;font-weight:600;color:var(--leise)}
+.gruppe:first-child{margin-top:4px}
+.abschnitt{font-size:22px}
+
+/* Große Karten (Auszahlung, Erspartes, Depot) */
+.held{border-radius:30px;padding:20px 20px 18px;box-shadow:none;
+  background:linear-gradient(160deg,#2fb359 0%,#1f8f45 52%,#17733a 100%)}
+.held::after{background:rgba(255,255,255,.1)}
+.held-l,.held-reihe span{color:rgba(255,255,255,.82)}
+.held-w{font-size:42px;font-weight:700;letter-spacing:-.02em}
+.held-reihe div{background:rgba(255,255,255,.16);border:.5px solid rgba(255,255,255,.22);border-radius:18px;padding:9px 12px;
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.held.depot{background:linear-gradient(160deg,#3a8cff 0%,#1f6fe0 52%,#1858b8 100%);box-shadow:none}
+.held.depot .held-l,.held.depot .held-reihe span{color:rgba(255,255,255,.85)}
+@media (prefers-color-scheme:dark){
+  .held{background:linear-gradient(160deg,#1f8a43 0%,#176b34 55%,#105228 100%)}
+  .held.depot{background:linear-gradient(160deg,#2369d1 0%,#1a52a8 55%,#123d80 100%)}
+}
+
+/* Balken, Pillen */
+.balken{height:8px;background:var(--feld)}
+.balken.gelb i{background:var(--gelb)}
+.chip,.pille{font-weight:600}
+
+/* Dienste */
+.d .kopfzeile{padding:14px 16px}
+.d .t{font-size:17px}
+.d .z{font-size:15px}
+.datum{border-radius:14px;background:var(--feld)}
+.d.heute .datum{background:var(--gruen-text)}
+.d form{border-top:.5px solid var(--linie);padding:0 16px 16px}
+.schnell button{border-radius:999px;color:var(--gruen-text)}
+
+/* Formulare und Knöpfe */
+label{font-size:13px;font-weight:400;color:var(--leise);margin:16px 4px 6px}
+input,select{border-radius:14px;padding:13px 14px;font-size:17px;background-color:var(--feld);border:0;caret-color:var(--gruen-text)}
+input:focus,select:focus{background-color:var(--feld);box-shadow:0 0 0 2px var(--gruen-text)}
+button{border-radius:999px;min-height:50px;padding:14px 18px;font-size:17px;background:var(--knopf)}
+button.leise{min-height:0;color:var(--rot);font-size:15px}
+.wahl{border-radius:999px;padding:3px}
+.wahl label{border-radius:999px;font-size:14px;padding:8px 4px}
+.wahl label:has(input:checked){box-shadow:0 2px 8px rgba(0,0,0,.12)}
+
+/* Finanzen */
+.filter button{border-radius:999px;min-height:0;padding:8px 16px;font-size:15px;box-shadow:none;background:var(--karte);color:var(--text)}
+.filter button.an{background:var(--text);color:var(--bg)}
+.kat-kopf{padding:16px}
+.kat-kopf .t{font-size:17px}
+.kat-kopf .betrag{font-size:17px}
+.kat-inhalt{border-top:.5px solid var(--linie);padding:0 16px 12px}
+.posten{padding:12px 0;border-bottom:.5px solid var(--linie)}
+.posten .n,.posten .b{font-size:17px}
+.posten .m{font-size:13px}
+.kat-fuss button,button.zweit{border-radius:999px;min-height:0;padding:11px 16px;font-size:15px;background:var(--feld);color:var(--gruen-text)}
+button.zweit{background:var(--karte);box-shadow:none;margin-top:6px}
+.kat-fuss button.klein{color:var(--text)}
+.liste-k .r{font-size:15px;border-bottom:.5px solid var(--linie);padding:13px 0}
+
+/* Erspartes */
+.topf{padding:16px}
+.topf .t,.topf .betrag{font-size:17px}
+.topf .u{font-size:13px}
+
+/* Schwebendes Blatt */
+#blatt-hg{background:rgba(0,0,0,.28);animation:einblenden .25s ease}
+@keyframes einblenden{from{opacity:0}}
+#blatt{left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);border-radius:36px;max-width:620px;margin:0 auto;
+  background:var(--blatt-bg);-webkit-backdrop-filter:saturate(1.8) blur(30px);backdrop-filter:saturate(1.8) blur(30px);
+  border:.5px solid var(--glas-rand);box-shadow:0 20px 60px rgba(0,0,0,.3);padding:8px 18px 18px;max-height:86vh;
+  animation:hoch .42s cubic-bezier(.32,.72,0,1)}
+@keyframes hoch{from{transform:translateY(105%)}}
+#blatt .griff{width:36px;height:5px;background:rgba(127,127,127,.4);margin:0 auto 14px}
+#blatt h2{font-size:22px;font-weight:700;text-align:center;margin:0 0 14px}
+#blatt input,#blatt select{background-color:var(--eingabe)}
+#blatt .wahl{background:var(--feld)}
+#blatt .wahl label:has(input:checked){background:var(--eingabe)}
+#blatt .hinweis-fest{background:var(--eingabe);border-radius:16px}
+#blatt button.abbr{background:var(--feld);color:var(--text)}
+#blatt button.loeschen{background:transparent;color:var(--rot);min-height:44px;margin-top:6px}
+#blatt input.gross{font-size:34px;padding:12px 16px;text-align:left}
+
+/* Meldung unten */
+#toast{bottom:calc(env(safe-area-inset-bottom) + 92px);background:var(--glas);color:var(--text);border:.5px solid var(--glas-rand);
+  -webkit-backdrop-filter:saturate(1.8) blur(24px);backdrop-filter:saturate(1.8) blur(24px);box-shadow:var(--glas-schatten);padding:12px 18px;font-size:15px}
+#toast-knopf{min-height:0;color:var(--gruen-text);font-size:15px}
+
+/* Wischen zum Löschen */
+.wisch-rot{background:var(--rot)}
+.wisch-knopf{min-height:0}
+.kat-inhalt .wisch{margin:0 -16px}
+.kat-inhalt .wisch .posten{padding-left:16px;padding-right:16px;border-bottom:.5px solid var(--linie)}
+.wisch.karte{margin-bottom:12px}
+.topf,.d,.kat{margin-bottom:12px}
+.wisch.karte .topf{margin-bottom:0}

@@ -116,8 +116,11 @@ function seiteZeigen(name) {
   if (name === 'finanzen') finOeffnen();
   if (name === 'erspartes') spOeffnen();
   document.querySelectorAll('#leiste button').forEach(b => b.classList.toggle('aktiv', b.dataset.seite === name));
+  $('titel').textContent = { uebersicht: 'Übersicht', dienste: 'Dienste', finanzen: 'Finanzen', erspartes: 'Erspartes' }[name] || 'Kalkulation';
   window.scrollTo(0, 0);
 }
+// Kopfzeile bekommt beim Scrollen einen Glas-Hintergrund, wie bei iOS.
+window.addEventListener('scroll', () => $('kopfbereich').classList.toggle('glas', window.scrollY > 4), { passive: true });
 function wert(el, text) { const m = String(text).match(/^(.*?)\s*(Std\.|€)$/); el.innerHTML = m ? esc(m[1]) + '<small>' + esc(m[2]) + '</small>' : esc(text); }
 function breite(el, anteil) { el.style.width = Math.max(0, Math.min(100, anteil * 100)) + '%'; }
 
@@ -348,6 +351,73 @@ async function zuruecknehmen(bereich, id, extra) {
   catch (e) { laufend[bereich]--; if (e instanceof Gesperrt) behandeln(e); else toast(e.message); }
 }
 function spSofort(parameter, text, lokal) { sofort('spar', 'topf', parameter, text, lokal, { bereich: 'spar' }); }
+function topfLoeschen(i) {
+  const t = P && P.toepfe[i]; if (!t || t.fest) return;
+  spSofort({ modus: 'loeschen', id: t.id }, '„' + t.name + '“ gelöscht', k => k.toepfe.splice(i, 1));
+}
+
+// ---------- Wischen nach links zum Löschen ----------
+// Löschbare Zeilen stecken in einer Hülle; darunter liegt die rote Löschen-Fläche.
+// Kurz wischen: Löschen-Taste bleibt offen. Weit wischen: wird sofort gelöscht (mit Rückgängig).
+const WISCH_BREIT = 92;
+let wischOffen = null, wischSperre = 0;
+function wischHuelle(loeschbar, html, karte) {
+  if (!loeschbar) return html;
+  return '<div class="wisch' + (karte ? ' karte' : '') + '"><div class="wisch-rot"><button type="button" class="wisch-knopf" aria-label="Löschen"><svg><use href="#i-muell"/></svg><span>Löschen</span></button></div>' + html + '</div>';
+}
+function wischTeile(z) { return [z.querySelector('.wisch-vorn'), z.querySelector('.wisch-knopf')]; }
+function wischSchliessen(z) {
+  const [v, k] = wischTeile(z); v.style.transform = ''; k.style.width = ''; z.classList.remove('weit');
+  if (wischOffen === z) wischOffen = null;
+}
+function wischWeg(z, loeschen) {
+  const [v, k] = wischTeile(z);
+  if (wischOffen === z) wischOffen = null;
+  z.classList.add('weit'); v.style.transform = 'translateX(-100%)'; k.style.width = '100%';
+  z.style.height = z.offsetHeight + 'px'; void z.offsetHeight;
+  setTimeout(() => { z.classList.add('weg'); z.style.height = '0px'; }, 170);
+  setTimeout(() => loeschen(z), 380);
+}
+function wischBereich(bereich, loeschen) {
+  let z = null, x0 = 0, y0 = 0, start = 0, dx = 0, richtung = '';
+  bereich.addEventListener('touchstart', ev => {
+    const ziel = ev.target.closest('.wisch');
+    if (wischOffen && wischOffen !== ziel) { wischSchliessen(wischOffen); wischSperre = Date.now(); }
+    z = null;
+    if (!ziel || ev.touches.length !== 1 || ev.target.closest('.wisch-knopf')) return;
+    z = ziel; x0 = ev.touches[0].clientX; y0 = ev.touches[0].clientY; start = z === wischOffen ? -WISCH_BREIT : 0; dx = start; richtung = '';
+  }, { passive: true });
+  bereich.addEventListener('touchmove', ev => {
+    if (!z) return;
+    const mx = ev.touches[0].clientX - x0, my = ev.touches[0].clientY - y0;
+    if (!richtung) {
+      if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+      richtung = Math.abs(mx) > Math.abs(my) ? 'x' : 'y';
+      if (richtung === 'y') { z = null; return; }
+      z.classList.add('zieht');
+    }
+    ev.preventDefault();
+    const [v, k] = wischTeile(z);
+    dx = Math.min(0, start + mx);
+    v.style.transform = 'translateX(' + dx + 'px)'; k.style.width = Math.max(WISCH_BREIT, -dx) + 'px';
+    z.classList.toggle('weit', -dx > z.offsetWidth * 0.55);
+  }, { passive: false });
+  const ende = () => {
+    if (!z) return;
+    const ziel = z; z = null; ziel.classList.remove('zieht'); wischSperre = Date.now();
+    if (-dx > ziel.offsetWidth * 0.55) wischWeg(ziel, loeschen);
+    else if (-dx > 40) { const [v, k] = wischTeile(ziel); v.style.transform = 'translateX(' + -WISCH_BREIT + 'px)'; k.style.width = WISCH_BREIT + 'px'; ziel.classList.remove('weit'); wischOffen = ziel; }
+    else wischSchliessen(ziel);
+  };
+  bereich.addEventListener('touchend', ende);
+  bereich.addEventListener('touchcancel', ende);
+  bereich.addEventListener('click', ev => {
+    const k = ev.target.closest('.wisch-knopf');
+    if (k) { ev.stopPropagation(); wischWeg(k.closest('.wisch'), loeschen); return; }
+    if (Date.now() - wischSperre < 400) { ev.stopPropagation(); return; }
+    if (wischOffen) { ev.stopPropagation(); wischSchliessen(wischOffen); }
+  }, true);
+}
 
 // ---------- Finanzen ----------
 let F = null, finFilter = '', finOffen = new Set(), finLaeuft = false;
@@ -400,9 +470,9 @@ function finZeigen(f, alt) {
     const summe = finFilter ? liste.reduce((a, e) => a + (e.p.proMonat || 0), 0) : k.summe;
     const anteil = k.art === 'einkommen' ? 0 : (f.ausgaben ? summe / f.ausgaben : 0);
     const offen = finOffen.has(k.name) || !!finFilter;
-    const zeilen = liste.map(e => '<div class="posten' + (e.p.fest ? ' fest' : '') + (bald(k, e.p) ? ' bald' : '') + '" data-k="' + ki + '" data-p="' + e.pi + '">' +
+    const zeilen = liste.map(e => wischHuelle(!e.p.fest, '<div class="' + (e.p.fest ? '' : 'wisch-vorn ') + 'posten' + (e.p.fest ? ' fest' : '') + (bald(k, e.p) ? ' bald' : '') + '" data-k="' + ki + '" data-p="' + e.pi + '">' +
       '<div class="info"><div class="n">' + esc(e.p.name || '(ohne Namen)') + '</div>' + (postenMeta(k, e.p) ? '<div class="m">' + esc(postenMeta(k, e.p)) + '</div>' : '') + '</div>' +
-      '<div class="b">' + euro(e.p.proMonat) + (e.p.rhythmus === 'jährlich' ? '<small>im Monat</small>' : '') + '</div></div>').join('');
+      '<div class="b">' + euro(e.p.proMonat) + (e.p.rhythmus === 'jährlich' ? '<small>im Monat</small>' : '') + '</div></div>')).join('');
     return '<div class="kat' + (offen ? ' offen' : '') + (k.budget ? ' budget' : '') + '" data-k="' + ki + '">' +
       '<div class="kat-kopf"><div class="info"><div class="zeile-sb"><div class="t">' + esc(k.titel || k.name) + '</div><div class="betrag">' + euro(summe) + '</div></div>' +
       '<div class="u">' + liste.length + (liste.length === 1 ? ' Posten' : ' Posten') + (anteil ? ' · ' + Math.round(anteil * 100) + ' % der Ausgaben' : '') + '</div>' +
@@ -466,6 +536,10 @@ function finDelta(f, k, d) {
   else { f.ausgaben += d; f.uebrig -= d; if (!k.budget) f.frei -= d; }
 }
 function finSofort(aktion, p, text, lokal) { sofort('fin', aktion, p, text, lokal); }
+function postenLoeschen(ki, pi) {
+  const k = F.kategorien[ki], p = k && k.posten[pi]; if (!p || p.fest) return;
+  finSofort('posten', { modus: 'loeschen', kategorie: k.name, zeile: p.z, alt: p.name }, '„' + p.name + '“ gelöscht', f => { const kk = f.kategorien[ki], q = kk.posten.splice(pi, 1)[0]; finDelta(f, kk, -(q.proMonat || 0)); });
+}
 
 function postenBearbeiten(ki, pi) {
   const k = F.kategorien[ki], p = pi === undefined ? null : k.posten[pi];
@@ -489,7 +563,7 @@ function postenBearbeiten(ki, pi) {
   if (p) {
     $('blatt-form').addEventListener('input', () => diffZeigen(p));
     const l = $('blatt-form').querySelector('[data-loeschen]');
-    if (l) l.addEventListener('click', () => { if (confirm('„' + p.name + '“ löschen? Du kannst es danach kurz rückgängig machen.')) finSofort('posten', { modus: 'loeschen', kategorie: k.name, zeile: p.z, alt: p.name }, '„' + p.name + '“ gelöscht', f => { const kk = f.kategorien[ki], q = kk.posten.splice(pi, 1)[0]; finDelta(f, kk, -(q.proMonat || 0)); }); });
+    if (l) l.addEventListener('click', () => { if (confirm('„' + p.name + '“ löschen? Du kannst es danach kurz rückgängig machen.')) postenLoeschen(ki, pi); });
   }
 }
 function kategorieForm(alt) {
@@ -605,8 +679,8 @@ function topfHtml(t, i) {
       '<div class="u' + (fehlt <= 0 ? ' ok' : '') + '">' + (fehlt <= 0 ? '✓ Ziel von ' + euro(t.ziel) + ' erreicht' : 'Ziel ' + euro(t.ziel) + ' · fehlen ' + euro(fehlt)) + '</div>';
   }
   const diff = !t.leer && vor !== null && Math.abs(t.stand - vor) >= 0.005 ? ' <span class="' + (t.stand > vor ? 'plus' : 'minus') + '">' + vorzeichen(t.stand - vor) + '</span>' : '';
-  return '<div class="topf' + (t.leer ? ' ohne' : '') + '" data-i="' + i + '"><div class="zeile-sb"><div class="t">' + esc(t.name) + '</div><div class="betrag">' + (t.leer ? 'eintragen' : euro(t.stand)) + '</div></div>' +
-    (info.length || diff ? '<div class="u">' + esc(info.join(' · ')) + diff + '</div>' : '') + ziel + '</div>';
+  return wischHuelle(!t.fest, '<div class="' + (t.fest ? '' : 'wisch-vorn ') + 'topf' + (t.leer ? ' ohne' : '') + '" data-i="' + i + '"><div class="zeile-sb"><div class="t">' + esc(t.name) + '</div><div class="betrag">' + (t.leer ? 'eintragen' : euro(t.stand)) + '</div></div>' +
+    (info.length || diff ? '<div class="u">' + esc(info.join(' · ')) + diff + '</div>' : '') + ziel + '</div>', true);
 }
 
 function spZeigen(p, alt) {
@@ -668,8 +742,10 @@ function topfBearbeiten(i) {
   });
   if (!t) setTimeout(() => $('f-tname').focus(), 250);
   const l = $('blatt-form').querySelector('[data-loeschen]');
-  if (l) l.addEventListener('click', () => { if (confirm('„' + t.name + '“ löschen? Du kannst es danach kurz rückgängig machen.')) spSofort({ modus: 'loeschen', id: t.id }, '„' + t.name + '“ gelöscht', k => k.toepfe.splice(i, 1)); });
+  if (l) l.addEventListener('click', () => { if (confirm('„' + t.name + '“ löschen? Du kannst es danach kurz rückgängig machen.')) topfLoeschen(i); });
 }
+wischBereich($('fin-kategorien'), z => { const p = z.querySelector('.posten'); postenLoeschen(Number(p.dataset.k), Number(p.dataset.p)); });
+wischBereich($('s-erspartes'), z => topfLoeschen(Number(z.querySelector('.topf').dataset.i)));
 $('s-erspartes').addEventListener('click', ev => { const k = ev.target.closest('.topf, .held.tippbar'); if (k && P) topfBearbeiten(Number(k.dataset.i)); });
 $('sp-neu').addEventListener('click', () => { if (P) topfBearbeiten(); });
 
