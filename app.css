@@ -224,3 +224,21 @@ button.zweit{margin:4px 0 0;background:var(--karte);box-shadow:var(--schatten);c
 #fin-held .held-reihe b{font-size:14px;white-space:nowrap}
 #fin-held .held-reihe span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .posten.bald .m{color:var(--gelb-text);font-weight:600}
+
+/* Erspartes */
+.topf{background:var(--karte);border-radius:var(--r);padding:14px;margin-bottom:10px;box-shadow:var(--schatten);cursor:pointer}
+.topf .t{font-weight:600;font-size:15px}
+.topf .betrag{font-weight:700;font-size:17px;white-space:nowrap}
+.topf.ohne .betrag{font-weight:600;font-size:14px;color:var(--gruen-text)}
+.topf .u{font-size:12px;color:var(--leise);margin-top:3px}
+.topf .u.ok{color:var(--gruen-text);font-weight:600}
+.topf .plus{color:var(--gruen-text);font-weight:600}
+.topf .minus{color:var(--rot);font-weight:600}
+.topf .balken{margin-top:10px;height:6px}
+.titel-klein.zeile-sb span:last-child{text-transform:none;letter-spacing:0}
+#sp-kurve{display:block;width:100%;height:56px;margin-top:14px;position:relative;z-index:1}
+#sp-kurve[hidden],.kurve-achse[hidden]{display:none}
+#sp-kurve .linie{fill:none;stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+#sp-kurve .flaeche{fill:rgba(255,255,255,.13);stroke:none}
+.kurve-achse{display:flex;justify-content:space-between;font-size:11px;color:#cfe6da;margin-top:4px;position:relative;z-index:1}
+#blatt input.gross{font-size:28px;font-weight:700;padding:12px 14px;letter-spacing:-.01em}

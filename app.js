@@ -112,8 +112,9 @@ function ansicht(name) {
   $('leiste').hidden = !drin; $('ab').hidden = !drin;
 }
 function seiteZeigen(name) {
-  for (const s of ['uebersicht', 'dienste', 'finanzen']) $('s-' + s).hidden = s !== name;
+  for (const s of ['uebersicht', 'dienste', 'finanzen', 'erspartes']) $('s-' + s).hidden = s !== name;
   if (name === 'finanzen') finOeffnen();
+  if (name === 'erspartes') spOeffnen();
   document.querySelectorAll('#leiste button').forEach(b => b.classList.toggle('aktiv', b.dataset.seite === name));
   window.scrollTo(0, 0);
 }
@@ -239,7 +240,8 @@ function abmelden() {
   localStorage.removeItem(SPEICHER + '.schluessel');
   localStorage.removeItem(SPEICHER + '.daten');
   localStorage.removeItem(SPEICHER + '.fin');
-  S = null; D = null; F = null;
+  localStorage.removeItem(SPEICHER + '.spar');
+  S = null; D = null; F = null; P = null;
   $('pw').value = '';
   $('kopf').textContent = '\u00a0';
   seiteZeigen('uebersicht');
@@ -307,7 +309,7 @@ $('ab').addEventListener('click', async () => {
   finally { b.disabled = false; b.classList.remove('dreht'); }
 });
 $('abmelden').addEventListener('click', () => { if (confirm('Auf diesem Handy abmelden? Beim nächsten Öffnen fragt die App wieder nach dem Passwort.')) abmelden(); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S && D) { laden(); if (!$('s-finanzen').hidden) finLaden(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S && D) { laden(); if (!$('s-finanzen').hidden) finLaden(); if (!$('s-erspartes').hidden) spLaden(); } });
 $('toast-knopf').addEventListener('click', () => { const a = toastAktion; $('toast').hidden = true; toastAktion = null; if (a) a(); });
 
 
@@ -483,6 +485,113 @@ $('fin-neueKat').addEventListener('click', () => { if (F) kategorieForm(''); });
 $('blatt-hg').addEventListener('click', blattZu);
 $('blatt-form').addEventListener('click', ev => { if (ev.target.closest('[data-zu]')) blattZu(); });
 $('blatt-form').addEventListener('submit', ev => { ev.preventDefault(); if (blattSenden) blattSenden(ev.submitter || $('blatt-form').querySelector('button[type=submit]')); });
+
+// ---------- Erspartes ----------
+let P = null, spLaeuft = false;
+const SP_GRUPPEN = [['Rücklage', 'Rücklagen'], ['Depot', 'Depots'], ['Sparen', 'Sparen']];
+function spMerken(p) { try { localStorage.setItem(SPEICHER + '.spar', JSON.stringify(p)); } catch (e) {} }
+function spOeffnen() {
+  if (!P) { try { const alt = JSON.parse(localStorage.getItem(SPEICHER + '.spar')); if (alt) spZeigen(alt, true); } catch (e) {} }
+  if (!P) $('sp-status').innerHTML = '<div class="status alt">Wird geladen …</div>';
+  spLaden();
+}
+async function spLaden() {
+  if (spLaeuft || !S) return;
+  spLaeuft = true;
+  try { const p = await anfrage('erspartes'); spMerken(p); spZeigen(p, false); }
+  catch (e) { if (e instanceof Gesperrt) behandeln(e); else $('sp-status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; }
+  finally { spLaeuft = false; }
+}
+function vorzeichen(n) { const r = Math.round(n * 100) / 100; return (r > 0 ? '+' : r < 0 ? '−' : '±') + euro(Math.abs(r)); }
+
+function spKurve(p) {
+  const svg = $('sp-kurve'), achse = $('sp-achse'), w = (p.summen || []).map((v, i) => ({ v, i })).filter(x => x.v !== null);
+  if (w.length < 2) { svg.setAttribute('hidden', ''); achse.hidden = true; return; }
+  const min = Math.min(...w.map(x => x.v)), max = Math.max(...w.map(x => x.v)), spanne = max - min || 1;
+  const x0 = w[0].i, xn = w[w.length - 1].i;
+  const pt = x => [((x.i - x0) / Math.max(1, xn - x0)) * 300, 54 - ((x.v - min) / spanne) * 48];
+  const pts = w.map(pt).map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1));
+  svg.innerHTML = '<path class="flaeche" d="M' + pts.join(' L') + ' L300,60 L0,60 Z"/><path class="linie" d="M' + pts.join(' L') + '"/>';
+  achse.innerHTML = '<span>' + esc(p.monate[x0]) + '</span><span>' + esc(p.monate[xn]) + '</span>';
+  svg.removeAttribute('hidden'); achse.hidden = false;
+}
+
+function topfHtml(t, i) {
+  const vor = t.reihe && t.reihe.length > 1 ? t.reihe[t.reihe.length - 2] : null;
+  const info = [];
+  if (t.leer) info.push('Noch kein Stand eingetragen');
+  else if (t.datum) info.push('Stand vom ' + datumDE(t.datum));
+  if (t.rate) info.push(euro(t.rate) + ' im Monat');
+  let ziel = '';
+  if (t.ziel) {
+    const fehlt = t.ziel - t.stand;
+    ziel = '<div class="balken' + (fehlt > 0 ? ' gelb' : '') + '"><i data-w="' + Math.min(1, t.stand / t.ziel).toFixed(4) + '"></i></div>' +
+      '<div class="u' + (fehlt <= 0 ? ' ok' : '') + '">' + (fehlt <= 0 ? '✓ Ziel von ' + euro(t.ziel) + ' erreicht' : 'Ziel ' + euro(t.ziel) + ' · fehlen ' + euro(fehlt)) + '</div>';
+  }
+  const diff = !t.leer && vor !== null && Math.abs(t.stand - vor) >= 0.005 ? ' <span class="' + (t.stand > vor ? 'plus' : 'minus') + '">' + vorzeichen(t.stand - vor) + '</span>' : '';
+  return '<div class="topf' + (t.leer ? ' ohne' : '') + '" data-i="' + i + '"><div class="zeile-sb"><div class="t">' + esc(t.name) + '</div><div class="betrag">' + (t.leer ? 'eintragen' : euro(t.stand)) + '</div></div>' +
+    (info.length || diff ? '<div class="u">' + esc(info.join(' · ')) + diff + '</div>' : '') + ziel + '</div>';
+}
+
+function spZeigen(p, alt) {
+  P = p;
+  $('sp-status').innerHTML = alt ? '<div class="status alt">Letzter Stand, wird aktualisiert …</div>' : '';
+  $('sp-gesamt').textContent = euro(p.gesamt);
+  $('sp-diff').textContent = p.vormonat === null || p.vormonat === undefined ? '–' : vorzeichen(p.gesamt - p.vormonat);
+  $('sp-rate').textContent = euro(p.rate);
+  spKurve(p);
+  $('sp-gruppen').innerHTML = SP_GRUPPEN.map(([art, titel]) => {
+    const liste = p.toepfe.map((t, i) => ({ t, i })).filter(x => x.t.art === art);
+    if (!liste.length) return '';
+    const summe = liste.reduce((a, x) => a + x.t.stand, 0);
+    return '<div class="titel-klein zeile-sb"><span>' + titel + '</span><span>' + euro(summe) + '</span></div>' + liste.map(x => topfHtml(x.t, x.i)).join('');
+  }).join('') || '<div class="leer">Noch keine Töpfe.</div>';
+  $('sp-gruppen').querySelectorAll('i[data-w]').forEach(i => breite(i, Number(i.dataset.w)));
+}
+
+async function spAusfuehren(p, text, knopf) {
+  if (knopf) { knopf.disabled = true; knopf.dataset.t = knopf.textContent; knopf.textContent = 'Wird gespeichert …'; }
+  try {
+    const d = await anfrage('topf', p);
+    blattZu(); spMerken(d); spZeigen(d, false);
+    toast(text, d.rueckId ? () => spRueckgaengig(d.rueckId) : null);
+  } catch (e) {
+    if (knopf) { knopf.disabled = false; knopf.textContent = knopf.dataset.t; }
+    if (e instanceof Gesperrt) { blattZu(); behandeln(e); } else toast(e.message);
+  }
+}
+async function spRueckgaengig(id) {
+  toast('Wird rückgängig gemacht …');
+  try { const d = await anfrage('rueckgaengig', { id, bereich: 'spar' }); spMerken(d); spZeigen(d, false); toast('Rückgängig gemacht'); }
+  catch (e) { if (e instanceof Gesperrt) behandeln(e); else toast(e.message); }
+}
+
+function topfBearbeiten(i) {
+  const t = i === undefined ? null : P.toepfe[i], art = t ? t.art : 'Sparen';
+  const r = (v, txt) => '<label><input type="radio" name="art" value="' + v + '"' + (art === v ? ' checked' : '') + '>' + txt + '</label>';
+  let h = '<label for="f-stand">Aktueller Stand in €</label><input id="f-stand" class="gross" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + esc(t && !t.leer ? zahl(t.stand) : '') + '">';
+  if (t && t.ziel) h += '<div class="hinweis-fest">Ziel ' + euro(t.ziel) + ', wird automatisch berechnet' + (t.id === 'jaehrlich' ? ' aus deinen jährlichen Kosten (so viel sollte heute da sein).' : ' (3 Monate deiner festen Ausgaben).') + '</div>';
+  h += '<label for="f-tname">Name</label><input id="f-tname" maxlength="40" autocomplete="off" value="' + esc(t ? t.name : '') + '">';
+  if (!t || t.id !== 'jaehrlich') h += '<label>Art</label><div class="wahl">' + r('Rücklage', 'Rücklage') + r('Depot', 'Depot') + r('Sparen', 'Sparen') + '</div>';
+  h += '<label for="f-rate">Sparrate im Monat in € (optional)</label><input id="f-rate" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + esc(t && t.rate ? zahl(t.rate) : '') + '">';
+  h += '<div class="knoepfe"><button type="button" class="abbr" data-zu>Abbrechen</button><button type="submit">Speichern</button></div>';
+  if (t && !t.fest) h += '<button type="button" class="loeschen" data-loeschen>Topf löschen</button>';
+  blattAuf(t ? t.name : 'Neuer Topf', h, knopf => {
+    const f = $('blatt-form'), name = $('f-tname').value.trim(), stand = $('f-stand').value.trim(), rate = $('f-rate').value.trim();
+    const neueArt = (f.querySelector('input[name=art]:checked') || {}).value || art;
+    if (!name) { toast('Bitte einen Namen eintragen.'); return; }
+    if (stand && isNaN(zahlAus(stand))) { toast('Bitte beim Stand eine Zahl eintragen.'); return; }
+    if (rate && isNaN(zahlAus(rate))) { toast('Bitte bei der Sparrate eine Zahl eintragen.'); return; }
+    const werte = { name, art: neueArt, stand: stand ? String(zahlAus(stand)) : '', rate: rate ? String(zahlAus(rate)) : '' };
+    if (t) spAusfuehren(Object.assign(werte, { modus: 'aendern', id: t.id }), 'Gespeichert', knopf);
+    else spAusfuehren(Object.assign(werte, { modus: 'neu' }), '„' + name + '“ angelegt', knopf);
+  });
+  if (!t) setTimeout(() => $('f-tname').focus(), 250);
+  const l = $('blatt-form').querySelector('[data-loeschen]');
+  if (l) l.addEventListener('click', () => { if (confirm('„' + t.name + '“ löschen? Du kannst es danach kurz rückgängig machen.')) spAusfuehren({ modus: 'loeschen', id: t.id }, '„' + t.name + '“ gelöscht', l); });
+}
+$('sp-gruppen').addEventListener('click', ev => { const k = ev.target.closest('.topf'); if (k && P) topfBearbeiten(Number(k.dataset.i)); });
+$('sp-neu').addEventListener('click', () => { if (P) topfBearbeiten(); });
 
 // ---------- Start ----------
 (async function start() {

@@ -23,6 +23,7 @@
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
   <symbol id="i-cal" viewBox="0 0 24 24"><path d="M7 2v3M17 2v3M3.5 9h17M5 4.5h14A1.5 1.5 0 0 1 20.5 6v13a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V6A1.5 1.5 0 0 1 5 4.5z"/></symbol>
   <symbol id="i-euro" viewBox="0 0 24 24"><path d="M3.5 6.5h17a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-17a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1zM2.5 10.5h19M6.5 15h4"/></symbol>
+  <symbol id="i-spar" viewBox="0 0 24 24"><path d="M3 17.5 9 11.5l4 4 7.5-7.5M15 8h5.5v5.5"/></symbol>
   <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 10.5h12a1.5 1.5 0 0 1 1.5 1.5v7.5A1.5 1.5 0 0 1 18 21H6a1.5 1.5 0 0 1-1.5-1.5V12A1.5 1.5 0 0 1 6 10.5zM8 10.5V7a4 4 0 0 1 8 0v3.5"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></symbol>
@@ -132,6 +133,24 @@
       <div id="fin-abbuchungen"></div>
       <p class="fuss">Änderungen gelten sofort auch in Google Sheets. Jede Änderung steht im Blatt „Verlauf“.</p>
     </div>
+
+    <!-- Erspartes -->
+    <div class="seite" id="s-erspartes" hidden>
+      <div id="sp-status"></div>
+      <div class="held" id="sp-held">
+        <div class="held-l">Erspartes gesamt</div>
+        <div class="held-w" id="sp-gesamt"></div>
+        <div class="held-reihe">
+          <div><span>Seit Vormonat</span><b id="sp-diff"></b></div>
+          <div><span>Sparrate im Monat</span><b id="sp-rate"></b></div>
+        </div>
+        <svg id="sp-kurve" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true" hidden></svg>
+        <div class="kurve-achse" id="sp-achse" hidden></div>
+      </div>
+      <div id="sp-gruppen"></div>
+      <button class="zweit" id="sp-neu" type="button">+ Topf hinzufügen</button>
+      <p class="fuss">Tippe auf einen Topf, um den aktuellen Stand einzutragen. Er steht dann auch im Blatt „Erspartes“.</p>
+    </div>
   </section>
 </main>
 
@@ -139,6 +158,7 @@
   <button type="button" data-seite="uebersicht" class="aktiv"><svg><use href="#i-home"/></svg><span>Übersicht</span></button>
   <button type="button" data-seite="dienste"><svg><use href="#i-cal"/></svg><span>Dienste</span></button>
   <button type="button" data-seite="finanzen"><svg><use href="#i-euro"/></svg><span>Finanzen</span></button>
+  <button type="button" data-seite="erspartes"><svg><use href="#i-spar"/></svg><span>Erspartes</span></button>
 </nav>
 
 <div id="blatt-hg" hidden></div>
