@@ -7,7 +7,8 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>Kalkulation</title>
-<meta name="theme-color" content="#1f2a37">
+<meta name="theme-color" content="#16202c">
+<meta name="color-scheme" content="light dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -18,67 +19,126 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header><h1>Kalkulation</h1><p id="kopf">&nbsp;</p></header>
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><path d="M7 2v3M17 2v3M3.5 9h17M5 4.5h14A1.5 1.5 0 0 1 20.5 6v13a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V6A1.5 1.5 0 0 1 5 4.5z"/></symbol>
+  <symbol id="i-calc" viewBox="0 0 24 24"><path d="M6.5 2.5h11A1.5 1.5 0 0 1 19 4v16a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20V4a1.5 1.5 0 0 1 1.5-1.5zM8 6.5h8v3H8zM8.5 13h.01M12 13h.01M15.5 13h.01M8.5 17h.01M12 17h.01M15.5 17h.01"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 10.5h12a1.5 1.5 0 0 1 1.5 1.5v7.5A1.5 1.5 0 0 1 18 21H6a1.5 1.5 0 0 1-1.5-1.5V12A1.5 1.5 0 0 1 6 10.5zM8 10.5V7a4 4 0 0 1 8 0v3.5"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></symbol>
+  <symbol id="i-pfeil" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+</svg>
+
+<header id="kopfbereich">
+  <div class="kopf-text">
+    <h1 id="titel">Kalkulation</h1>
+    <p id="kopf">&nbsp;</p>
+  </div>
+  <button class="rund" id="ab" type="button" aria-label="Jetzt mit Kalender abgleichen" hidden><svg><use href="#i-sync"/></svg></button>
+</header>
+
 <main>
-  <section id="start" hidden>
-    <div class="k">
-      <h2 class="ohne">Handy-App verbinden</h2>
-      <p class="text">Öffne in deiner Tabelle das Menü <b>Kalkulation</b> &gt; <b>Handy-App einrichten</b> und öffne den Link, der dort angezeigt wird, auf diesem Handy.</p>
-      <form id="linkForm">
-        <label for="link">Oder den Link hier einfügen</label>
-        <input id="link" type="url" inputmode="url" autocomplete="off" required>
-        <button type="submit">Verbinden</button>
-      </form>
+  <section id="start" class="mitte" hidden>
+    <div class="symbol"><svg><use href="#i-link"/></svg></div>
+    <h2>Handy-App verbinden</h2>
+    <p class="text">Wähle in deiner Tabelle <b>Kalkulation › Handy-App einrichten</b> und öffne den angezeigten Link auf diesem Handy.</p>
+    <form id="linkForm" class="k">
+      <label for="link">Oder den Link hier einfügen</label>
+      <input id="link" type="url" inputmode="url" autocomplete="off" placeholder="https://…" required>
+      <button type="submit">Verbinden</button>
       <p class="fehlertext" id="linkFehler"></p>
-    </div>
+    </form>
   </section>
 
-  <section id="login" hidden>
-    <div class="k">
-      <h2 class="ohne">Passwort eingeben</h2>
-      <p class="text">Das Passwort, das du in der Tabelle unter „Handy-App einrichten“ festgelegt hast. Es verlässt dieses Handy nicht.</p>
-      <form id="loginForm" autocomplete="on">
-        <input type="text" name="username" value="Kalkulation" autocomplete="username" hidden>
-        <label for="pw">Passwort</label>
-        <input id="pw" type="password" autocomplete="current-password" required>
-        <button type="submit" id="loginBtn">Entsperren</button>
-      </form>
+  <section id="login" class="mitte" hidden>
+    <div class="symbol"><svg><use href="#i-lock"/></svg></div>
+    <h2>Entsperren</h2>
+    <p class="text">Dein Passwort aus „Handy-App einrichten“. Es verlässt dieses Handy nicht.</p>
+    <form id="loginForm" class="k" autocomplete="on">
+      <input type="text" name="username" value="Kalkulation" autocomplete="username" hidden>
+      <label for="pw">Passwort</label>
+      <input id="pw" type="password" autocomplete="current-password" required>
+      <button type="submit" id="loginBtn">Entsperren</button>
       <p class="fehlertext" id="loginFehler"></p>
-    </div>
+    </form>
   </section>
 
   <section id="inhalt" hidden>
-    <div id="status"></div>
-    <div id="hinweise"></div>
-    <div class="grid">
-      <div class="k gross"><div class="l">Auszahlung diesen Monat</div><div class="w" id="netto"></div><div class="u" id="brutto"></div></div>
-      <div class="k"><div class="l">Stundenkonto</div><div class="w" id="konto"></div><div class="u" id="pm"></div></div>
-      <div class="k"><div class="l">Urlaub</div><div class="w klein" id="urlaub"></div></div>
-      <div class="k"><div class="l">Arbeitszeit</div><div class="w" id="az"></div><div class="u" id="soll"></div></div>
-      <div class="k"><div class="l">Überstunden</div><div class="w" id="ueb"></div><div class="u">inkl. Pausen</div></div>
+    <!-- Übersicht -->
+    <div class="seite" id="s-uebersicht">
+      <div id="status"></div>
+
+      <div class="held">
+        <div class="held-l" id="held-l">Auszahlung</div>
+        <div class="held-w" id="netto"></div>
+        <div class="held-reihe">
+          <div><span>Brutto</span><b id="brutto"></b></div>
+          <div><span>Zuschläge</span><b id="zuschlaege"></b></div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="k kachel">
+          <div class="l">Stundenkonto</div>
+          <div class="w" id="konto"></div>
+          <div class="u"><span class="pille" id="pm"></span></div>
+        </div>
+        <div class="k kachel">
+          <div class="l">Überstunden</div>
+          <div class="w" id="ueb"></div>
+          <div class="u">inkl. Pausen</div>
+        </div>
+        <div class="k kachel breit">
+          <div class="zeile-sb"><div class="l">Arbeitszeit</div><div class="u" id="soll"></div></div>
+          <div class="w" id="az"></div>
+          <div class="balken"><i id="az-balken"></i></div>
+          <div class="u" id="az-text"></div>
+        </div>
+        <div class="k kachel breit">
+          <div class="zeile-sb"><div class="l">Urlaub</div><div class="u" id="urlaub-von"></div></div>
+          <div class="w" id="urlaub"></div>
+          <div class="balken gelb"><i id="urlaub-balken"></i></div>
+          <div class="u" id="urlaub-text"></div>
+        </div>
+      </div>
+
+      <div id="naechster"></div>
+      <div id="hinweise"></div>
     </div>
 
-    <h2>Dienste diesen Monat</h2>
-    <div id="dienste"></div>
+    <!-- Dienste -->
+    <div class="seite" id="s-dienste" hidden>
+      <h2 class="abschnitt" id="dienste-titel">Dienste</h2>
+      <div id="dienste"></div>
+    </div>
 
-    <h2>Einspring-Rechner</h2>
-    <form class="k" id="rechner">
-      <label for="ed">Datum</label><input type="date" id="ed" required>
-      <div class="zeile">
-        <div><label for="ev">Beginn</label><input type="time" id="ev" value="12:00" required></div>
-        <div><label for="eb">Ende</label><input type="time" id="eb" value="12:00" required></div>
-      </div>
-      <label for="en">Der wievielte Einspring-Dienst im Monat?</label>
-      <select id="en"><option value="">automatisch</option><option>1</option><option>2</option><option>3</option></select>
-      <button type="submit">Ausrechnen</button>
+    <!-- Rechner -->
+    <div class="seite" id="s-rechner" hidden>
+      <h2 class="abschnitt">Einspring-Rechner</h2>
+      <p class="text klein">Was bringt ein zusätzlicher Dienst? Datum und Zeiten eintragen.</p>
+      <form class="k" id="rechner">
+        <label for="ed">Datum</label><input type="date" id="ed" required>
+        <div class="zeile">
+          <div><label for="ev">Beginn</label><input type="time" id="ev" value="12:00" required></div>
+          <div><label for="eb">Ende</label><input type="time" id="eb" value="12:00" required></div>
+        </div>
+        <label for="en">Der wievielte Einspring-Dienst im Monat?</label>
+        <select id="en"><option value="">automatisch</option><option>1</option><option>2</option><option>3</option></select>
+        <button type="submit" id="rechnerBtn">Ausrechnen</button>
+      </form>
       <div id="erg"></div>
-    </form>
-
-    <button class="zweit" id="ab" type="button">Jetzt mit Kalender abgleichen</button>
-    <button class="dritt" id="abmelden" type="button">Auf diesem Handy abmelden</button>
-    <p class="fuss">Verschlüsselt mit deinem Passwort. Netto beim Einspringen ist eine Schätzung.</p>
+      <button class="leise" id="abmelden" type="button">Auf diesem Handy abmelden</button>
+      <p class="fuss">Verschlüsselt mit deinem Passwort. Netto beim Einspringen ist eine Schätzung.</p>
+    </div>
   </section>
 </main>
+
+<nav id="leiste" hidden>
+  <button type="button" data-seite="uebersicht" class="aktiv"><svg><use href="#i-home"/></svg><span>Übersicht</span></button>
+  <button type="button" data-seite="dienste"><svg><use href="#i-cal"/></svg><span>Dienste</span></button>
+  <button type="button" data-seite="rechner"><svg><use href="#i-calc"/></svg><span>Rechner</span></button>
+</nav>
+
 <div id="toast" hidden></div>
 <script src="app.js"></script>
 </body>

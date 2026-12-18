@@ -95,47 +95,139 @@ async function anfrage(aktion, parameter) {
 
 // ---------- Anzeige ----------
 let D = null, toastZeit = 0;
+const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function zahl(x) { return x === '' || x === null || x === undefined ? '' : String(x).replace('.', ','); }
-function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastZeit); toastZeit = setTimeout(() => { el.hidden = true; }, 3500); }
-function ansicht(name) { for (const id of ['start', 'login', 'inhalt']) $(id).hidden = id !== name; }
+function zahlAus(s) { const m = String(s === undefined || s === null ? '' : s).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.').replace('−', '-').match(/[+-]?\d+(\.\d+)?/); return m ? Number(m[0]) : NaN; }
+function std(n) { return (Math.round(n * 100) / 100).toFixed(2).replace('.', ',') + ' Std.'; }
+function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastZeit); toastZeit = setTimeout(() => { el.hidden = true; }, 3000); }
+function ansicht(name) {
+  for (const id of ['start', 'login', 'inhalt']) $(id).hidden = id !== name;
+  const drin = name === 'inhalt';
+  $('leiste').hidden = !drin; $('ab').hidden = !drin;
+}
+function seiteZeigen(name) {
+  for (const s of ['uebersicht', 'dienste', 'rechner']) $('s-' + s).hidden = s !== name;
+  document.querySelectorAll('#leiste button').forEach(b => b.classList.toggle('aktiv', b.dataset.seite === name));
+  window.scrollTo(0, 0);
+}
+function wert(el, text) { const m = String(text).match(/^(.*?)\s*(Std\.|€)$/); el.innerHTML = m ? esc(m[1]) + '<small>' + esc(m[2]) + '</small>' : esc(text); }
+function breite(el, anteil) { el.style.width = Math.max(0, Math.min(100, anteil * 100)) + '%'; }
+
+// Text wie „Arbeit WG (30.11. 12:00 bis 01.12. 12:00)“ in Titel, Zeit und Datum zerlegen.
+function dienstInfo(x, jahr) {
+  const t = String(x.datum).match(/(\d\d)\.(\d\d)\./);
+  const ende = t ? new Date(jahr, Number(t[2]) - 1, Number(t[1])) : null;
+  const m = String(x.text).match(/^(.*?)\s*\((\d\d)\.(\d\d)\.\s*(\d\d:\d\d)\s*bis\s*(\d\d)\.(\d\d)\.\s*(\d\d:\d\d)\)\s*$/);
+  let titel = String(x.text) || 'Dienst', zeit = '', beginn = ende;
+  if (m) {
+    titel = m[1] || 'Dienst';
+    const monat = Number(m[3]), j = ende && monat > ende.getMonth() + 1 ? jahr - 1 : jahr;
+    beginn = new Date(j, monat - 1, Number(m[2]));
+    zeit = m[2] === m[5] && m[3] === m[6] ? m[4] + ' – ' + m[7] + ' Uhr' : m[4] + ' Uhr bis ' + WT[(beginn.getDay() + 1) % 7] + '. ' + m[7] + ' Uhr';
+    if (!(m[2] === m[5] && m[3] === m[6]) && ende && (ende - beginn) / 864e5 > 1.5) zeit = m[4] + ' Uhr bis ' + m[5] + '.' + m[6] + '. ' + m[7] + ' Uhr';
+  }
+  const heute = new Date(); heute.setHours(0, 0, 0, 0);
+  const lage = !ende ? '' : ende < heute ? 'vorbei' : (beginn <= heute && heute <= ende) ? 'heute' : '';
+  return { titel, zeit, beginn, lage };
+}
+
+function chips(x) {
+  const c = [];
+  if (x.plus !== '' && x.plus !== undefined) { const n = Number(x.plus); c.push('<span class="chip ' + (n < 0 ? 'minus' : 'plus') + '">' + (n > 0 ? '+' : '') + esc(zahl(n)) + ' Std.</span>'); }
+  if (x.ein && x.ein !== 'Nein') c.push('<span class="chip ein">Eingesprungen</span>');
+  if (x.pause !== '' && x.pause !== undefined) c.push('<span class="chip">Pause ' + esc(zahl(x.pause)) + '</span>');
+  if (x.notiz) c.push('<span class="chip">' + esc(x.notiz.length > 28 ? x.notiz.slice(0, 27) + '…' : x.notiz) + '</span>');
+  return c.length ? '<div class="chips">' + c.join('') + '</div>' : '';
+}
+
+function dienstKarte(x, i, info, offen) {
+  const w = (v, t) => '<label><input type="radio" name="ein" value="' + v + '"' + ((x.ein || '') === v || (!v && (!x.ein || x.ein === 'Nein')) ? ' checked' : '') + '>' + t + '</label>';
+  return '<div class="d ' + info.lage + (offen ? ' offen' : '') + '" data-i="' + i + '">' +
+    '<div class="kopfzeile"><div class="datum"><span>' + (info.beginn ? WT[info.beginn.getDay()] : '') + '</span><b>' + (info.beginn ? info.beginn.getDate() : '') + '</b></div>' +
+    '<div class="info"><div class="t">' + esc(info.titel) + '</div>' + (info.zeit ? '<div class="z">' + esc(info.zeit) + '</div>' : '') + chips(x) + '</div>' +
+    '<div class="pfeil"><svg><use href="#i-pfeil"/></svg></div></div>' +
+    '<form data-i="' + i + '">' +
+    '<label>Plus- oder Minusstunden</label><input inputmode="decimal" name="plus" placeholder="z. B. 1,5 oder -2" value="' + esc(zahl(x.plus)) + '">' +
+    '<div class="schnell"><button type="button" data-plus="-1">−1</button><button type="button" data-plus="-0.5">−0,5</button><button type="button" data-plus="0.5">+0,5</button><button type="button" data-plus="1">+1</button></div>' +
+    '<label>Eingesprungen</label><div class="wahl">' + w('', 'Nein') + w('Werktag', 'Werktag') + w('Wochenende/Feiertag', 'Wochenende') + '</div>' +
+    '<label>Notiz</label><input name="notiz" value="' + esc(x.notiz) + '">' +
+    '<button type="submit">Speichern</button></form></div>';
+}
 
 function zeigen(d, alt) {
   D = d;
   ansicht('inhalt');
+  const monatsname = String(d.monat || '').split(' ')[0], jahr = Number((String(d.monat).match(/\d{4}/) || [new Date().getFullYear()])[0]);
   $('kopf').textContent = d.monat + ' · Stand ' + d.stand;
   $('status').innerHTML = alt
-    ? '<div class="status alt">Gespeicherter Stand – wird aktualisiert …</div>'
-    : '<div class="status ' + (d.ok ? 'ok' : 'fehler') + '">' + (d.ok ? '✓ ' : '⚠ ') + esc(d.ergebnis || 'Noch kein Abgleich') + '</div>';
-  $('hinweise').innerHTML = (d.hinweise || []).slice(0, 5).map(h => '<div class="hinw">' + esc(h) + '</div>').join('');
-  $('netto').textContent = d.netto;
-  $('brutto').textContent = 'Brutto ' + d.brutto + ' · Zuschläge ' + d.zuschlaege;
-  $('konto').textContent = d.konto; $('pm').textContent = d.plusMinus; $('urlaub').textContent = d.urlaub;
-  $('az').textContent = d.arbeitszeit; $('soll').textContent = 'Soll ' + d.soll; $('ueb').textContent = d.ueberstunden;
+    ? '<div class="status alt">Letzter Stand, wird aktualisiert …</div>'
+    : '<div class="status ' + (d.ok ? 'ok' : 'fehler') + '">' + esc(d.ergebnis || 'Noch kein Abgleich') + '</div>';
+
+  $('held-l').textContent = 'Auszahlung ' + monatsname;
+  $('netto').textContent = d.netto; $('brutto').textContent = d.brutto; $('zuschlaege').textContent = d.zuschlaege;
+
+  wert($('konto'), d.konto);
+  const pm = String(d.plusMinus || ''), pmn = zahlAus(pm);
+  $('pm').textContent = pm; $('pm').className = 'pille' + (isNaN(pmn) ? '' : pmn < 0 ? ' minus' : ' plus');
+  wert($('ueb'), d.ueberstunden);
+
+  const az = zahlAus(d.arbeitszeit), soll = zahlAus(d.soll);
+  wert($('az'), d.arbeitszeit); $('soll').textContent = 'Soll ' + d.soll;
+  if (az >= 0 && soll > 0) {
+    breite($('az-balken'), az / soll); $('az-balken').classList.toggle('ueber', az > soll);
+    $('az-text').textContent = az >= soll ? std(az - soll) + ' über dem Soll' : 'noch ' + std(soll - az) + ' bis zum Soll';
+  } else { breite($('az-balken'), 0); $('az-text').textContent = ''; }
+
+  const u = String(d.urlaub || '').match(/(\d+)\s*genommen.*?Rest\s*(-?\d+)\s*von\s*(\d+)/);
+  if (u) {
+    const gen = Number(u[1]), rest = Number(u[2]), ges = Number(u[3]);
+    $('urlaub').textContent = rest + (rest === 1 ? ' Tag übrig' : ' Tage übrig');
+    $('urlaub-von').textContent = 'Anspruch ' + ges + ' Tage';
+    breite($('urlaub-balken'), ges ? gen / ges : 0);
+    $('urlaub-text').textContent = gen + ' genommen';
+  } else { $('urlaub').textContent = d.urlaub; $('urlaub-von').textContent = ''; breite($('urlaub-balken'), 0); $('urlaub-text').textContent = ''; }
+
+  // Dienste
   const offen = [...document.querySelectorAll('.d.offen')].map(x => x.dataset.i);
-  $('dienste').innerHTML = d.dienste.length ? d.dienste.map((x, i) => {
-    const info = [x.plus !== '' ? 'Plus/Minus ' + zahl(x.plus) + ' Std.' : '', x.pause !== '' ? 'Pause ' + zahl(x.pause) + ' Std.' : '', x.ein && x.ein !== 'Nein' ? 'eingesprungen' : '', x.notiz].filter(Boolean).join(' · ');
-    return '<div class="d' + (offen.includes(String(i)) ? ' offen' : '') + '" data-i="' + i + '"><div class="kopfzeile"><div class="t">' + esc(x.datum) + ' ' + esc(x.text) + '</div><div class="s">' + esc(info || 'Tippen, um Plusstunden einzutragen') + '</div></div>' +
-      '<form data-i="' + i + '"><label>Plus- oder Minusstunden (z. B. 1,5 oder -2)</label><input inputmode="decimal" name="plus" value="' + esc(zahl(x.plus)) + '">' +
-      '<label>Eingesprungen</label><select name="ein"><option value="">nein</option><option' + (x.ein === 'Werktag' ? ' selected' : '') + '>Werktag</option><option' + (x.ein === 'Wochenende/Feiertag' ? ' selected' : '') + '>Wochenende/Feiertag</option></select>' +
-      '<label>Notiz</label><input name="notiz" value="' + esc(x.notiz) + '"><button type="submit">Speichern</button></form></div>';
-  }).join('') : '<div class="d"><div class="s">Noch keine Dienste in diesem Monat.</div></div>';
+  const liste = (d.dienste || []).map((x, i) => ({ x, i, info: dienstInfo(x, jahr) }));
+  const kommend = liste.filter(e => e.info.lage !== 'vorbei'), vorbei = liste.filter(e => e.info.lage === 'vorbei').reverse();
+  $('dienste-titel').textContent = 'Dienste im ' + monatsname;
+  $('dienste').innerHTML = !liste.length ? '<div class="k leer">Noch keine Dienste in diesem Monat.</div>' :
+    (kommend.length ? '<div class="gruppe">Heute und demnächst</div>' + kommend.map(e => dienstKarte(e.x, e.i, e.info, offen.includes(String(e.i)))).join('') : '') +
+    (vorbei.length ? '<div class="gruppe">Vorbei</div>' + vorbei.map(e => dienstKarte(e.x, e.i, e.info, offen.includes(String(e.i)))).join('') : '');
+
+  const n = kommend[0];
+  $('naechster').innerHTML = n ? '<div class="titel-klein">' + (n.info.lage === 'heute' ? 'Heute' : 'Nächster Dienst') + '</div>' +
+    '<div class="k naechst" id="zuDiensten"><div class="datum"><span>' + (n.info.beginn ? WT[n.info.beginn.getDay()] : '') + '</span><b>' + (n.info.beginn ? n.info.beginn.getDate() : '') + '</b></div>' +
+    '<div class="mitte-text"><div class="t"><b>' + esc(n.info.titel) + '</b></div><div class="u">' + esc(n.info.zeit || n.x.datum) + '</div></div><svg><use href="#i-pfeil"/></svg></div>' : '';
+
+  const h = (d.hinweise || []).slice(0, 5);
+  $('hinweise').innerHTML = h.length ? '<div class="titel-klein">Hinweise</div>' + h.map(x => '<div class="hinw">' + esc(x) + '</div>').join('') : '';
+
   if (!$('ed').value) { const t = new Date(); $('ed').value = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); }
 }
+
+function ladeZeigen() {
+  ansicht('inhalt');
+  $('status').innerHTML = '<div class="status alt">Wird geladen …</div>';
+  for (const id of ['netto', 'brutto', 'zuschlaege', 'konto', 'ueb', 'az', 'urlaub']) { $(id).textContent = '0000'; $(id).classList.add('skelett'); }
+}
+function skelettWeg() { document.querySelectorAll('.skelett').forEach(e => e.classList.remove('skelett')); }
 
 function merken(d) { try { localStorage.setItem(SPEICHER + '.daten', JSON.stringify(d)); } catch (e) {} }
 
 async function laden() {
   try {
     const d = await anfrage('daten');
-    merken(d); zeigen(d, false);
+    skelettWeg(); merken(d); zeigen(d, false);
   } catch (e) { behandeln(e); }
 }
 
 function behandeln(e) {
   if (e instanceof Gesperrt) { abmelden(); $('loginFehler').textContent = e.message; return; }
-  if (D) { $('status').innerHTML = '<div class="status fehler">⚠ ' + esc(e.message) + '</div>'; }
-  else { ansicht('login'); $('loginFehler').textContent = e.message; }
+  if (D) { $('status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; }
+  else { skelettWeg(); ansicht('login'); $('loginFehler').textContent = e.message; }
 }
 
 function abmelden() {
@@ -144,7 +236,18 @@ function abmelden() {
   S = null; D = null;
   $('pw').value = '';
   $('kopf').textContent = '\u00a0';
+  seiteZeigen('uebersicht');
   ansicht('login');
+}
+
+function ergebnisZeigen(z) {
+  const rows = z.filter(r => r[0] || r[1]), haupt = rows.find(r => /^Mehr brutto/i.test(String(r[0])));
+  $('erg').innerHTML = '<div class="ergebnis">' +
+    (haupt ? '<div class="held"><div class="held-l">' + esc(haupt[0]) + '</div><div class="held-w">' + esc(haupt[1]) + '</div></div>' : '') +
+    '<div class="liste">' + rows.filter(r => r !== haupt).map(r => r[1] === '' || r[1] === undefined
+      ? '<div class="r leer2">' + esc(r[0]) + '</div>'
+      : '<div class="r"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>').join('') + '</div></div>';
+  if (!haupt) $('erg').querySelector('.liste').style.borderRadius = 'var(--r)';
 }
 
 // ---------- Ereignisse ----------
@@ -156,7 +259,7 @@ $('loginForm').addEventListener('submit', async ev => {
     S = await teilschluessel(raw);
     const d = await anfrage('daten');
     localStorage.setItem(SPEICHER + '.schluessel', b64(raw));
-    merken(d); zeigen(d, false);
+    merken(d); zeigen(d, false); seiteZeigen('uebersicht');
     $('pw').value = '';
   } catch (e) {
     S = null;
@@ -172,13 +275,26 @@ $('linkForm').addEventListener('submit', ev => {
   $('linkFehler').textContent = '';
   ansicht('login');
 });
+
+$('leiste').addEventListener('click', ev => { const b = ev.target.closest('button[data-seite]'); if (b) seiteZeigen(b.dataset.seite); });
+$('naechster').addEventListener('click', ev => {
+  if (!ev.target.closest('#zuDiensten')) return;
+  seiteZeigen('dienste');
+  const k = $('dienste').querySelector('.d:not(.vorbei)'); if (k) k.scrollIntoView({ block: 'center' });
+});
+
 $('dienste').addEventListener('click', ev => {
+  const s = ev.target.closest('button[data-plus]');
+  if (s) {
+    const inp = s.form.plus, alt = zahlAus(inp.value), neu = Math.round(((isNaN(alt) ? 0 : alt) + Number(s.dataset.plus)) * 100) / 100;
+    inp.value = neu === 0 ? '' : zahl(neu); return;
+  }
   const k = ev.target.closest('.kopfzeile');
   if (k) k.parentElement.classList.toggle('offen');
 });
 $('dienste').addEventListener('submit', async ev => {
   ev.preventDefault();
-  const f = ev.target, x = D.dienste[Number(f.dataset.i)], b = f.querySelector('button');
+  const f = ev.target, x = D.dienste[Number(f.dataset.i)], b = f.querySelector('button[type=submit]');
   b.disabled = true; b.textContent = 'Wird gespeichert …';
   try {
     const d = await anfrage('speichern', { kennung: x.kennung, text: x.text, plus: f.plus.value, notiz: f.notiz.value, ein: f.ein.value });
@@ -186,19 +302,22 @@ $('dienste').addEventListener('submit', async ev => {
     merken(d); zeigen(d, false); toast('Gespeichert');
   } catch (e) { b.disabled = false; b.textContent = 'Speichern'; behandeln(e); if (!(e instanceof Gesperrt)) toast(e.message); }
 });
+
 $('rechner').addEventListener('submit', async ev => {
   ev.preventDefault();
-  $('erg').textContent = 'Wird gerechnet …';
-  try {
-    const z = await anfrage('rechnen', { datum: $('ed').value, von: $('ev').value, bis: $('eb').value, nummer: $('en').value });
-    $('erg').innerHTML = '<table>' + z.filter(r => r[0] || r[1]).map(r => '<tr><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td></tr>').join('') + '</table>';
-  } catch (e) { $('erg').textContent = ''; behandeln(e); if (!(e instanceof Gesperrt)) toast(e.message); }
+  const b = $('rechnerBtn'); b.disabled = true;
+  $('erg').innerHTML = '<div class="warten">Wird gerechnet …</div>';
+  try { ergebnisZeigen(await anfrage('rechnen', { datum: $('ed').value, von: $('ev').value, bis: $('eb').value, nummer: $('en').value })); }
+  catch (e) { $('erg').innerHTML = ''; behandeln(e); if (!(e instanceof Gesperrt)) toast(e.message); }
+  finally { b.disabled = false; }
 });
+
 $('ab').addEventListener('click', async () => {
-  const b = $('ab'); b.disabled = true; b.textContent = 'Gleiche ab …';
+  const b = $('ab'); if (b.disabled) return;
+  b.disabled = true; b.classList.add('dreht');
   try { const d = await anfrage('abgleich'); merken(d); zeigen(d, false); toast('Abgleich fertig'); }
   catch (e) { behandeln(e); if (!(e instanceof Gesperrt)) toast(e.message); }
-  finally { b.disabled = false; b.textContent = 'Jetzt mit Kalender abgleichen'; }
+  finally { b.disabled = false; b.classList.remove('dreht'); }
 });
 $('abmelden').addEventListener('click', () => { if (confirm('Auf diesem Handy abmelden? Beim nächsten Öffnen fragt die App wieder nach dem Passwort.')) abmelden(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S && D) laden(); });
@@ -212,6 +331,6 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
   if (!raw) { ansicht('login'); return; }
   S = await teilschluessel(unb64(raw));
   try { const alt = JSON.parse(localStorage.getItem(SPEICHER + '.daten')); if (alt) zeigen(alt, true); } catch (e) {}
-  if (!D) { ansicht('inhalt'); $('status').innerHTML = '<div class="status alt">Wird geladen …</div>'; }
+  if (!D) ladeZeigen();
   laden();
 })();
