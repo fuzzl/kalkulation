@@ -437,3 +437,13 @@ header p.unterzeile{display:flex;align-items:center;gap:7px}
 .abw{margin:8px 4px 0;min-height:1em}
 .abw.gut{color:var(--gruen-text)}
 .abw.pruefen{color:var(--gelb-text)}
+
+/* Abstand zwischen „Dienst prüfen“ / „Monat abschließen“ und der Auszahlung */
+#aufgaben:not(:empty){margin-bottom:26px}
+/* Hinweise zum Aufklappen */
+.hinw-gruppe{margin-top:26px}
+.hinw-gruppe summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;font-size:20px;font-weight:700;color:var(--text);letter-spacing:-.01em;padding:0 4px;min-height:44px}
+.hinw-gruppe summary::-webkit-details-marker{display:none}
+.hinw-gruppe .anzahl{font-size:13px;font-weight:600;min-width:22px;height:22px;line-height:22px;text-align:center;border-radius:11px;background:var(--gelb-hell);color:var(--gelb-text);padding:0 6px}
+.hinw-gruppe summary svg{width:16px;height:16px;margin-left:auto;color:var(--leise);transition:transform .2s}
+.hinw-gruppe[open] summary svg{transform:rotate(90deg)}

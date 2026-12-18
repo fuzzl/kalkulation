@@ -142,6 +142,10 @@ function dienstInfo(x, jahr) {
     beginn = new Date(j, monat - 1, Number(m[2]));
     zeit = m[2] === m[5] && m[3] === m[6] ? m[4] + ' – ' + m[7] + ' Uhr' : m[4] + ' Uhr bis ' + WT[(beginn.getDay() + 1) % 7] + '. ' + m[7] + ' Uhr';
     if (!(m[2] === m[5] && m[3] === m[6]) && ende && (ende - beginn) / 864e5 > 1.5) zeit = m[4] + ' Uhr bis ' + m[5] + '.' + m[6] + '. ' + m[7] + ' Uhr';
+  } else {
+    // Dienst an einem Tag: „Arbeit Team (10:00 bis 14:00)“
+    const k = String(x.text).match(/^(.*?)\s*\((\d\d:\d\d)\s*bis\s*(\d\d:\d\d)\)\s*$/);
+    if (k) { titel = k[1] || 'Dienst'; zeit = k[2] + ' – ' + k[3] + ' Uhr'; }
   }
   const heute = new Date(); heute.setHours(0, 0, 0, 0);
   const lage = !ende ? '' : ende < heute ? 'vorbei' : (beginn <= heute && heute <= ende) ? 'heute' : '';
@@ -152,7 +156,7 @@ function chips(x) {
   const c = [];
   if (x.plus !== '' && x.plus !== undefined) { const n = Number(x.plus); c.push('<span class="chip ' + (n < 0 ? 'minus' : 'plus') + '">' + (n > 0 ? '+' : '') + esc(zahl(n)) + ' Std.</span>'); }
   if (x.ein && x.ein !== 'Nein') c.push('<span class="chip ein">Eingesprungen</span>');
-  if (x.pause !== '' && x.pause !== undefined) c.push('<span class="chip">Pause ' + esc(zahl(x.pause)) + '</span>');
+  c.push('<span class="chip">Pause ' + esc(x.pause === '' || x.pause === undefined ? '0' : zahl(x.pause)) + '</span>');
   if (x.notiz) c.push('<span class="chip">' + esc(x.notiz.length > 28 ? x.notiz.slice(0, 27) + '…' : x.notiz) + '</span>');
   return c.length ? '<div class="chips">' + c.join('') + '</div>' : '';
 }
@@ -219,7 +223,10 @@ function zeigen(d, alt) {
 
   aufgabenZeigen(d);
   const h = (d.hinweise || []).slice(0, 5);
-  $('hinweise').innerHTML = h.length ? '<div class="titel-klein">Hinweise</div>' + h.map(x => '<div class="hinw">' + esc(x) + '</div>').join('') : '';
+  // Hinweise zum Aufklappen, damit sie die Übersicht nicht dauerhaft füllen. Offen bleibt, was offen war.
+  const warOffen = !!document.querySelector('#hinweise details[open]');
+  $('hinweise').innerHTML = h.length ? '<details class="hinw-gruppe"' + (warOffen ? ' open' : '') + '><summary><span>Hinweise</span><span class="anzahl">' + h.length +
+    '</span><svg><use href="#i-pfeil"/></svg></summary>' + h.map(x => '<div class="hinw">' + esc(x) + '</div>').join('') + '</details>' : '';
 
 }
 
@@ -249,7 +256,7 @@ $('aufgaben').addEventListener('click', ev => {
 function offenBearbeiten(x, weg) {
   const w = (v, t) => '<label><input type="radio" name="ein" value="' + v + '"' + (!v ? ' checked' : '') + '>' + t + '</label>';
   blattAuf(dienstTitel(x.text) + ' · ' + x.datum,
-    '<div class="hinweis-fest">' + esc(x.text) + (x.pause !== '' && x.pause !== undefined ? ' · Pause ' + esc(zahl(x.pause)) + ' Std.' : '') + '</div>' +
+    '<div class="hinweis-fest">' + esc(x.text) + ' · Pause ' + esc(x.pause === '' || x.pause === undefined ? '0' : zahl(x.pause)) + ' Std.' + '</div>' +
     '<label for="o-plus">Plus- oder Minusstunden</label><input id="o-plus" inputmode="decimal" name="plus" autocomplete="off" placeholder="z. B. 1,5 oder -2">' +
     '<div class="schnell"><button type="button" data-plus="-1">−1</button><button type="button" data-plus="-0.5">−0,5</button><button type="button" data-plus="0.5">+0,5</button><button type="button" data-plus="1">+1</button></div>' +
     '<label>Eingesprungen</label><div class="wahl">' + w('', 'Nein') + w('Werktag', 'Werktag') + w('Wochenende/Feiertag', 'Wochenende') + '</div>' +
