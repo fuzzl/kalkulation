@@ -331,10 +331,13 @@ async function finLaden() {
   finally { finLaeuft = false; }
 }
 
+function restMonate(t) { const m = String(t).match(/^(\d{4})-(\d\d)/), h = new Date(); return m ? (Number(m[1]) - h.getFullYear()) * 12 + Number(m[2]) - 1 - h.getMonth() : NaN; }
+function bald(k, p) { const r = p.extra && /Läuft/.test(k.extra) ? restMonate(p.extra) : NaN; return r >= 0 && r <= 3; }
 function postenMeta(k, p) {
   const t = [];
   if (p.rhythmus === 'jährlich') t.push('jährlich ' + euro(p.betrag));
-  if (p.extra) t.push((/Läuft/.test(k.extra) ? 'bis ' : '') + datumDE(p.extra));
+  if (p.extra && /Läuft/.test(k.extra)) { const r = restMonate(p.extra); t.push('bis ' + datumDE(p.extra) + (r < 0 ? ', beendet' : r === 0 ? ', endet diesen Monat' : ', noch ' + r + (r === 1 ? ' Monat' : ' Monate'))); }
+  else if (p.extra) t.push(datumDE(p.extra));
   if (p.konto) t.push(p.konto);
   if (p.ab) t.push(p.ab);
   if (p.fest) t.push('wird berechnet');
@@ -359,7 +362,7 @@ function finZeigen(f, alt) {
     const summe = finFilter ? liste.reduce((a, e) => a + (e.p.proMonat || 0), 0) : k.summe;
     const anteil = k.art === 'einkommen' ? 0 : (f.ausgaben ? summe / f.ausgaben : 0);
     const offen = finOffen.has(k.name) || !!finFilter;
-    const zeilen = liste.map(e => '<div class="posten' + (e.p.fest ? ' fest' : '') + '" data-k="' + ki + '" data-p="' + e.pi + '">' +
+    const zeilen = liste.map(e => '<div class="posten' + (e.p.fest ? ' fest' : '') + (bald(k, e.p) ? ' bald' : '') + '" data-k="' + ki + '" data-p="' + e.pi + '">' +
       '<div class="info"><div class="n">' + esc(e.p.name || '(ohne Namen)') + '</div>' + (postenMeta(k, e.p) ? '<div class="m">' + esc(postenMeta(k, e.p)) + '</div>' : '') + '</div>' +
       '<div class="b">' + euro(e.p.proMonat) + (e.p.rhythmus === 'jährlich' ? '<small>im Monat</small>' : '') + '</div></div>').join('');
     return '<div class="kat' + (offen ? ' offen' : '') + (k.budget ? ' budget' : '') + '" data-k="' + ki + '">' +
@@ -379,14 +382,8 @@ function finZeigen(f, alt) {
   $('fin-neueKat').hidden = !!finFilter;
 
   const ab = (f.abbuchungen || []);
-  $('fin-abbuchungen').innerHTML = ab.length || f.zuruecklegen ? '<div class="titel-klein">Nächste Abbuchungen</div><div class="liste-k">' +
-    ab.map(a => { const tage = Number((String(a.wann).match(/in (\d+) Tag/) || [])[1]); return '<div class="r' + (tage <= 30 || /heute/.test(a.wann) ? ' bald' : '') + '"><div><div>' + esc(a.name) + '</div><div class="m">' + esc(a.wann) + '</div></div><b>' + euro(a.betrag) + '</b></div>'; }).join('') +
-    (f.zuruecklegen ? '<div class="r summe"><span>Dafür im Monat zurücklegen</span><b>' + euro(f.zuruecklegen) + '</b></div>' : '') + '</div>' : '';
-
-  const kr = (f.kredite || []);
-  $('fin-kredite').innerHTML = kr.length ? '<div class="titel-klein">Kredite und Raten</div><div class="liste-k">' +
-    kr.map(k => { const m = Number((String(k.info).match(/noch (\d+) Monat/) || [])[1]); const bald = /endet diesen Monat/.test(k.info) || (m && m <= 3);
-      return '<div class="r' + (bald ? ' bald' : '') + '"><div><div>' + esc(k.name) + '</div><div class="m">' + esc(k.info) + (bald ? ' – bald abbezahlt' : '') + '</div></div><b>' + euro(k.betrag) + '</b></div>'; }).join('') + '</div>' : '';
+  $('fin-abbuchungen').innerHTML = ab.length ? '<div class="titel-klein">Nächste Abbuchungen</div><div class="liste-k">' +
+    ab.map(a => { const tage = Number((String(a.wann).match(/in (\d+) Tag/) || [])[1]); return '<div class="r' + (tage <= 30 || /heute/.test(a.wann) ? ' bald' : '') + '"><div><div>' + esc(a.name) + '</div><div class="m">' + esc(a.wann) + '</div></div><b>' + euro(a.betrag) + '</b></div>'; }).join('') + '</div>' : '';
 }
 
 // ----- Bearbeiten-Blatt -----

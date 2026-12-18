@@ -223,3 +223,4 @@ button.zweit{margin:4px 0 0;background:var(--karte);box-shadow:var(--schatten);c
 #fin-held .held-reihe div{flex:1;min-width:0;padding-left:10px;padding-right:10px}
 #fin-held .held-reihe b{font-size:14px;white-space:nowrap}
 #fin-held .held-reihe span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.posten.bald .m{color:var(--gelb-text);font-weight:600}
