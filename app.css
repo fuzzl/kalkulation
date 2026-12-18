@@ -420,3 +420,20 @@ header p.unterzeile{display:flex;align-items:center;gap:7px}
 .punkt.ok{background:var(--gruen)}
 .punkt.laedt{background:var(--gelb);animation:puls 1.2s ease-in-out infinite}
 .punkt.fehler{background:var(--rot)}
+
+/* Aufgaben: Dienst prüfen, Monat abschließen */
+.aufgabe{padding-top:2px;padding-bottom:4px}
+.aufgabe .r{gap:10px}
+.aufgabe .mitte-text{min-width:0}
+.aufgabe .mitte-text div:first-child{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aufg-knoepfe{display:flex;gap:6px;flex:none}
+.aufg-knoepfe button{width:auto;min-height:0;margin:0;padding:8px 14px;font-size:15px}
+.aufg-knoepfe button.neben{background:var(--feld);color:var(--text)}
+.aufgabe button.alle{background:transparent;color:var(--gruen-text);min-height:44px;margin:2px 0 0;font-size:15px}
+.abschluss .u{margin-top:4px}
+.abschluss button{margin-top:14px;background:var(--feld);color:var(--gruen-text);min-height:44px;padding:11px 16px;font-size:16px}
+.blatt-liste{background:var(--eingabe);border-radius:16px;padding:0 14px;margin-bottom:4px}
+.blatt-liste .r:last-child{border-bottom:0}
+.abw{margin:8px 4px 0;min-height:1em}
+.abw.gut{color:var(--gruen-text)}
+.abw.pruefen{color:var(--gelb-text)}

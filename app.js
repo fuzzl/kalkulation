@@ -217,10 +217,88 @@ function zeigen(d, alt) {
     '<div class="k naechst" id="zuDiensten"><div class="datum"><span>' + (n.info.beginn ? WT[n.info.beginn.getDay()] : '') + '</span><b>' + (n.info.beginn ? n.info.beginn.getDate() : '') + '</b></div>' +
     '<div class="mitte-text"><div class="t"><b>' + esc(n.info.titel) + '</b></div><div class="u">' + esc(n.info.zeit || n.x.datum) + '</div></div><svg><use href="#i-pfeil"/></svg></div>' : '';
 
+  aufgabenZeigen(d);
   const h = (d.hinweise || []).slice(0, 5);
   $('hinweise').innerHTML = h.length ? '<div class="titel-klein">Hinweise</div>' + h.map(x => '<div class="hinw">' + esc(x) + '</div>').join('') : '';
 
 }
+
+// ----- Aufgaben oben in der Übersicht: Dienste prüfen, Monat abschließen -----
+function aufgabenZeigen(d) {
+  const o = d.offen || [], a = d.abschluss;
+  let h = '';
+  if (o.length) h += '<div class="titel-klein zeile-sb"><span>Dienst prüfen</span><span>' + o.length + (o.length === 1 ? ' offen' : ' offen') + '</span></div>' +
+    '<div class="liste-k aufgabe">' + o.slice(0, 6).map((x, i) => '<div class="r"><div class="mitte-text"><div>' + esc(dienstTitel(x.text)) + '</div><div class="m">' + esc(x.datum) + '</div></div>' +
+      '<div class="aufg-knoepfe"><button type="button" class="neben" data-bearbeiten="' + i + '">Ändern</button><button type="button" data-passt="' + i + '">Passt so</button></div></div>').join('') +
+    (o.length > 1 ? '<button type="button" class="alle" data-allepasst>Alle ' + o.length + ' passen so</button>' : '') + '</div>';
+  if (a) h += '<div class="titel-klein">Monat abschließen</div><div class="k abschluss"><div class="zeile-sb"><b>' + esc(a.monat) + '</b><span class="u">' +
+    (a.abrechnung !== '' ? 'Abrechnung ' + euro(a.abrechnung) : 'Abrechnung da?') + '</span></div><div class="u">Netto berechnet ' + (a.netto === '' ? '–' : euro(a.netto)) +
+    ' · Stundenkonto ' + esc(a.konto) + '</div><button type="button" data-abschliessen>Abschließen</button></div>';
+  $('aufgaben').innerHTML = h;
+}
+function dienstTitel(text) { return String(text || '').replace(/\s*\(.*$/, '') || 'Dienst'; }
+$('aufgaben').addEventListener('click', ev => {
+  const o = (D && D.offen) || [], b = ev.target.closest('button');
+  if (!b) return;
+  const weg = kennungen => d => { d.offen = (d.offen || []).filter(x => !kennungen.includes(x.kennung)); };
+  if (b.dataset.passt !== undefined) { const k = o[Number(b.dataset.passt)].kennung; sofort('dienst', 'bestaetigen', { kennungen: [k] }, 'Bestätigt', weg([k])); }
+  else if (b.dataset.allepasst !== undefined) { const ks = o.map(x => x.kennung); sofort('dienst', 'bestaetigen', { kennungen: ks }, ks.length + ' Dienste bestätigt', weg(ks)); }
+  else if (b.dataset.bearbeiten !== undefined) offenBearbeiten(o[Number(b.dataset.bearbeiten)], weg);
+  else if (b.dataset.abschliessen !== undefined) abschlussOeffnen(D.abschluss);
+});
+function offenBearbeiten(x, weg) {
+  const w = (v, t) => '<label><input type="radio" name="ein" value="' + v + '"' + (!v ? ' checked' : '') + '>' + t + '</label>';
+  blattAuf(dienstTitel(x.text) + ' · ' + x.datum,
+    '<div class="hinweis-fest">' + esc(x.text) + (x.pause !== '' && x.pause !== undefined ? ' · Pause ' + esc(zahl(x.pause)) + ' Std.' : '') + '</div>' +
+    '<label for="o-plus">Plus- oder Minusstunden</label><input id="o-plus" inputmode="decimal" name="plus" autocomplete="off" placeholder="z. B. 1,5 oder -2">' +
+    '<div class="schnell"><button type="button" data-plus="-1">−1</button><button type="button" data-plus="-0.5">−0,5</button><button type="button" data-plus="0.5">+0,5</button><button type="button" data-plus="1">+1</button></div>' +
+    '<label>Eingesprungen</label><div class="wahl">' + w('', 'Nein') + w('Werktag', 'Werktag') + w('Wochenende/Feiertag', 'Wochenende') + '</div>' +
+    '<label for="o-notiz">Notiz</label><input id="o-notiz" name="notiz" maxlength="200" autocomplete="off">' +
+    '<div class="knoepfe"><button type="button" class="abbr" data-zu>Abbrechen</button><button type="submit">Speichern</button></div>',
+    () => {
+      const f = $('blatt-form'), plus = f.plus.value.trim(), notiz = f.notiz.value, ein = f.ein.value;
+      if (plus && isNaN(zahlAus(plus))) { toast('Bitte bei den Stunden eine Zahl eintragen.'); return; }
+      sofort('dienst', 'speichern', { kennung: x.kennung, text: x.text, plus, notiz, ein }, 'Gespeichert', d => {
+        weg([x.kennung])(d);
+        const y = (d.dienste || []).find(z => z.kennung === x.kennung);
+        if (y) { y.plus = plus === '' ? '' : zahlAus(plus); y.notiz = notiz; y.ein = ein; }
+      });
+    });
+}
+function abschlussOeffnen(a) {
+  if (!a) return;
+  const zeile = (l, w) => '<div class="r"><span>' + esc(l) + '</span><b>' + esc(w) + '</b></div>';
+  blattAuf(a.monat + ' abschließen',
+    '<div class="liste-k blatt-liste">' + zeile('Brutto berechnet', a.brutto) + zeile('Netto berechnet', a.netto === '' ? '–' : euro(a.netto)) +
+      zeile('Arbeitszeit', a.arbeitszeit) + zeile('Plus/Minus', a.plusMinus) + zeile('Stundenkonto', a.konto) + '</div>' +
+    '<label for="a-netto">Netto laut Gehaltsabrechnung</label><input id="a-netto" name="netto" inputmode="decimal" autocomplete="off" placeholder="z. B. 2.435,24" value="' + esc(a.abrechnung === '' ? '' : zahl(a.abrechnung.toFixed(2))) + '">' +
+    '<div class="u abw" id="a-abw"></div>' +
+    '<div class="hinweis-fest">Danach ändert der Kalender ' + esc(a.monat) + (a.vorher ? ' und die ' + a.vorher + (a.vorher === 1 ? ' Monat' : ' Monate') + ' davor' : '') +
+      ' nicht mehr. Wieder öffnen kannst du ihn in der Tabelle (Einstellungen, „Abgeschlossen bis“).</div>' +
+    '<div class="knoepfe"><button type="button" class="abbr" data-zu>Abbrechen</button><button type="submit">Abschließen</button></div>',
+    () => {
+      const v = $('blatt-form').netto.value.trim();
+      if (v && !(zahlAus(v) > 0)) { toast('Bitte das Netto als Betrag eintragen, z. B. 2.435,24.'); return; }
+      sofort('dienst', 'abschliessen', { monat: a.key, netto: v === '' ? '' : String(zahlAus(v)) }, a.monat + ' abgeschlossen', d => { d.abschluss = null; });
+    });
+  abweichung(a);
+}
+function abweichung(a) {
+  const f = $('blatt-form'), el = $('a-abw');
+  if (!f || !el || !f.netto) return;
+  const n = zahlAus(f.netto.value);
+  if (isNaN(n) || a.netto === '') { el.textContent = ''; el.className = 'u abw'; return; }
+  const diff = Math.round((n - a.netto) * 100) / 100;
+  el.textContent = Math.abs(diff) <= 5 ? '✓ passt zur Berechnung' + (diff ? ' (' + (diff > 0 ? '+' : '') + euro(diff) + ')' : '') : (diff > 0 ? '+' : '') + euro(diff) + ' gegenüber der Berechnung, bitte prüfen';
+  el.className = 'u abw ' + (Math.abs(diff) <= 5 ? 'gut' : 'pruefen');
+}
+$('blatt-form').addEventListener('input', ev => { if (ev.target.name === 'netto' && D && D.abschluss) abweichung(D.abschluss); });
+$('blatt-form').addEventListener('click', ev => {
+  const s = ev.target.closest('button[data-plus]');
+  if (!s) return;
+  const inp = s.form.plus, alt = zahlAus(inp.value), neu = Math.round(((isNaN(alt) ? 0 : alt) + Number(s.dataset.plus)) * 100) / 100;
+  inp.value = neu === 0 ? '' : zahl(neu);
+});
 
 function ladeZeigen() {
   ansicht('inhalt');
