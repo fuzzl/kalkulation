@@ -1,5 +1,5 @@
 // Hält nur die App selbst offline bereit, niemals Daten oder Anfragen an die Tabelle.
-const CACHE = 'kalkulation-app-v5';
+const CACHE = 'kalkulation-app-v6';
 const DATEIEN = ['./', 'index.html', 'app.js', 'app.css', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'favicon-32.png'];
 
 self.addEventListener('install', e => {

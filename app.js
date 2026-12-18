@@ -225,8 +225,9 @@ function merken(d) { try { localStorage.setItem(SPEICHER + '.daten', JSON.string
 
 async function laden() {
   try {
+    if (laufend.dienst) return;
     const d = await anfrage('daten');
-    skelettWeg(); merken(d); zeigen(d, false);
+    skelettWeg(); merken(d); if (!laufend.dienst) zeigen(d, false);
   } catch (e) { behandeln(e); }
 }
 
@@ -290,15 +291,15 @@ $('dienste').addEventListener('click', ev => {
   const k = ev.target.closest('.kopfzeile');
   if (k) k.parentElement.classList.toggle('offen');
 });
-$('dienste').addEventListener('submit', async ev => {
+$('dienste').addEventListener('submit', ev => {
   ev.preventDefault();
-  const f = ev.target, x = D.dienste[Number(f.dataset.i)], b = f.querySelector('button[type=submit]');
-  b.disabled = true; b.textContent = 'Wird gespeichert …';
-  try {
-    const d = await anfrage('speichern', { kennung: x.kennung, text: x.text, plus: f.plus.value, notiz: f.notiz.value, ein: f.ein.value });
-    f.parentElement.classList.remove('offen');
-    merken(d); zeigen(d, false); toast('Gespeichert');
-  } catch (e) { b.disabled = false; b.textContent = 'Speichern'; behandeln(e); if (!(e instanceof Gesperrt)) toast(e.message); }
+  const f = ev.target, i = Number(f.dataset.i), x = D.dienste[i];
+  const plus = f.plus.value.trim(), notiz = f.notiz.value, ein = f.ein.value;
+  if (plus && isNaN(zahlAus(plus))) { toast('Bitte bei den Stunden eine Zahl eintragen.'); return; }
+  f.parentElement.classList.remove('offen');
+  sofort('dienst', 'speichern', { kennung: x.kennung, text: x.text, plus, notiz, ein }, 'Gespeichert', d => {
+    const y = d.dienste[i]; y.plus = plus === '' ? '' : zahlAus(plus); y.notiz = notiz; y.ein = ein;
+  });
 });
 
 $('ab').addEventListener('click', async () => {
@@ -313,6 +314,41 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 $('toast-knopf').addEventListener('click', () => { const a = toastAktion; $('toast').hidden = true; toastAktion = null; if (a) a(); });
 
 
+// ---------- Sofort speichern ----------
+// Die Änderung erscheint sofort; die Tabelle braucht für Speichern und Neuberechnen einige Sekunden.
+// Deren Antwort ersetzt danach die vorläufige Anzeige. Schlägt es fehl, kommt der alte Stand zurück.
+const laufend = { fin: 0, spar: 0, dienst: 0 };
+const BEREICHE = {
+  fin: { holen: () => F, zeigen: f => finZeigen(f, false), merken: f => finMerken(f), laden: () => finLaden() },
+  spar: { holen: () => P, zeigen: p => spZeigen(p, false), merken: p => spMerken(p), laden: () => spLaden() },
+  dienst: { holen: () => D, zeigen: d => zeigen(d, false), merken: d => merken(d), laden: () => laden() }
+};
+function kopie(x) { return JSON.parse(JSON.stringify(x)); }
+async function sofort(bereich, aktion, parameter, text, lokal, rueckParameter) {
+  const b = BEREICHE[bereich], vorher = b.holen(), neu = kopie(vorher);
+  try { lokal(neu); } catch (e) { toast(e.message); return; }
+  blattZu(); b.zeigen(neu); laufend[bereich]++;
+  toast('Wird gespeichert …');
+  try {
+    const d = await anfrage(aktion, parameter);
+    laufend[bereich]--; b.merken(d);
+    if (!laufend[bereich]) b.zeigen(d);
+    toast(text, d.rueckId ? () => zuruecknehmen(bereich, d.rueckId, rueckParameter) : null);
+  } catch (e) {
+    laufend[bereich]--;
+    if (e instanceof Gesperrt) { behandeln(e); return; }
+    if (!laufend[bereich]) { b.zeigen(vorher); b.laden(); }
+    toast('Nicht gespeichert: ' + e.message);
+  }
+}
+async function zuruecknehmen(bereich, id, extra) {
+  const b = BEREICHE[bereich];
+  laufend[bereich]++; toast('Wird rückgängig gemacht …');
+  try { const d = await anfrage('rueckgaengig', Object.assign({ id }, extra || {})); laufend[bereich]--; b.merken(d); if (!laufend[bereich]) b.zeigen(d); toast('Rückgängig gemacht'); }
+  catch (e) { laufend[bereich]--; if (e instanceof Gesperrt) behandeln(e); else toast(e.message); }
+}
+function spSofort(parameter, text, lokal) { sofort('spar', 'topf', parameter, text, lokal, { bereich: 'spar' }); }
+
 // ---------- Finanzen ----------
 let F = null, finFilter = '', finOffen = new Set(), finLaeuft = false;
 const EUR = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
@@ -326,9 +362,9 @@ function finOeffnen() {
   finLaden();
 }
 async function finLaden() {
-  if (finLaeuft || !S) return;
+  if (finLaeuft || !S || laufend.fin) return;
   finLaeuft = true;
-  try { const f = await anfrage('finanzen'); finMerken(f); finZeigen(f, false); }
+  try { const f = await anfrage('finanzen'); finMerken(f); if (!laufend.fin) finZeigen(f, false); }
   catch (e) { if (e instanceof Gesperrt) behandeln(e); else $('fin-status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; }
   finally { finLaeuft = false; }
 }
@@ -423,22 +459,13 @@ function diffZeigen(p) {
   el.textContent = isNaN(d) || !d ? '' : (d > 0 ? '+' : '−') + euro(Math.abs(d)).replace('-', '') + ' pro Monat gegenüber vorher';
 }
 
-async function finAusfuehren(aktion, p, text, knopf) {
-  if (knopf) { knopf.disabled = true; knopf.dataset.t = knopf.textContent; knopf.textContent = 'Wird gespeichert …'; }
-  try {
-    const f = await anfrage(aktion, p);
-    blattZu(); finMerken(f); finZeigen(f, false);
-    toast(text, f.rueckId ? () => finRueckgaengig(f.rueckId) : null);
-  } catch (e) {
-    if (knopf) { knopf.disabled = false; knopf.textContent = knopf.dataset.t; }
-    if (e instanceof Gesperrt) { blattZu(); behandeln(e); } else toast(e.message);
-  }
+// Summen nach einer Änderung um d (pro Monat) in Kategorie k vorläufig nachziehen.
+function finDelta(f, k, d) {
+  k.summe = (k.summe || 0) + d;
+  if (k.art === 'einkommen') { f.einkommen += d; f.uebrig += d; f.frei += d; }
+  else { f.ausgaben += d; f.uebrig -= d; if (!k.budget) f.frei -= d; }
 }
-async function finRueckgaengig(id) {
-  toast('Wird rückgängig gemacht …');
-  try { const f = await anfrage('rueckgaengig', { id }); finMerken(f); finZeigen(f, false); toast('Rückgängig gemacht'); }
-  catch (e) { if (e instanceof Gesperrt) behandeln(e); else toast(e.message); }
-}
+function finSofort(aktion, p, text, lokal) { sofort('fin', aktion, p, text, lokal); }
 
 function postenBearbeiten(ki, pi) {
   const k = F.kategorien[ki], p = pi === undefined ? null : k.posten[pi];
@@ -448,13 +475,21 @@ function postenBearbeiten(ki, pi) {
     else Object.assign(werte, { betrag: p.betrag, rhythmus: p.rhythmus, extra: p.extra, konto: p.konto, ab: p.ab });
     if (!werte.name) { toast('Bitte einen Namen eintragen.'); return; }
     if (!(p && p.fest) && isNaN(zahlAus(werte.betrag))) { toast('Bitte einen Betrag eintragen.'); return; }
-    if (p) finAusfuehren('posten', Object.assign(werte, { modus: 'aendern', zeile: p.z, alt: p.name }), 'Gespeichert', knopf);
-    else finAusfuehren('posten', Object.assign(werte, { modus: 'neu' }), '„' + werte.name + '“ hinzugefügt', knopf);
+    const pm = rh => { const x = zahlAus(werte.betrag); return rh === 'jährlich' ? x / 12 : x; };
+    if (p) finSofort('posten', Object.assign(werte, { modus: 'aendern', zeile: p.z, alt: p.name }), 'Gespeichert', f => {
+      const kk = f.kategorien[ki], q = kk.posten[pi];
+      q.name = werte.name;
+      if (!q.fest) { const alt = q.proMonat || 0; Object.assign(q, { betrag: zahlAus(werte.betrag), rhythmus: werte.rhythmus, extra: werte.extra, konto: werte.konto, ab: werte.ab, proMonat: pm(werte.rhythmus) }); finDelta(f, kk, q.proMonat - alt); }
+    });
+    else finSofort('posten', Object.assign(werte, { modus: 'neu' }), '„' + werte.name + '“ hinzugefügt', f => {
+      const kk = f.kategorien[ki], q = { z: 0, name: werte.name, betrag: zahlAus(werte.betrag), rhythmus: werte.rhythmus, extra: werte.extra, konto: werte.konto, ab: werte.ab, proMonat: pm(werte.rhythmus) };
+      kk.posten.push(q); finDelta(f, kk, q.proMonat);
+    });
   });
   if (p) {
     $('blatt-form').addEventListener('input', () => diffZeigen(p));
     const l = $('blatt-form').querySelector('[data-loeschen]');
-    if (l) l.addEventListener('click', () => { if (confirm('„' + p.name + '“ löschen? Du kannst es danach kurz rückgängig machen.')) finAusfuehren('posten', { modus: 'loeschen', kategorie: k.name, zeile: p.z, alt: p.name }, '„' + p.name + '“ gelöscht', l); });
+    if (l) l.addEventListener('click', () => { if (confirm('„' + p.name + '“ löschen? Du kannst es danach kurz rückgängig machen.')) finSofort('posten', { modus: 'loeschen', kategorie: k.name, zeile: p.z, alt: p.name }, '„' + p.name + '“ gelöscht', f => { const kk = f.kategorien[ki], q = kk.posten.splice(pi, 1)[0]; finDelta(f, kk, -(q.proMonat || 0)); }); });
   }
 }
 function kategorieForm(alt) {
@@ -467,7 +502,11 @@ function kategorieForm(alt) {
       if (!name || name === alt) { blattZu(); return; }
       if (alt) { finOffen.delete(alt); finOffen.add(name); }
       else finOffen.add(name);
-      finAusfuehren('kategorie', alt ? { modus: 'umbenennen', alt, name } : { modus: 'neu', name }, alt ? 'Umbenannt in „' + name + '“' : 'Kategorie „' + name + '“ angelegt', knopf);
+      finSofort('kategorie', alt ? { modus: 'umbenennen', alt, name } : { modus: 'neu', name }, alt ? 'Umbenannt in „' + name + '“' : 'Kategorie „' + name + '“ angelegt', f => {
+        if (alt) { const k = f.kategorien.find(x => x.name === alt); if (k) { k.name = name; k.titel = name; } return; }
+        const i = f.kategorien.findIndex(x => x.budget), k = { name, titel: name, art: 'ausgabe', extra: '', summe: 0, budget: false, posten: [] };
+        if (i < 0) f.kategorien.push(k); else f.kategorien.splice(i, 0, k);
+      });
     });
 }
 
@@ -483,12 +522,45 @@ $('fin-kategorien').addEventListener('click', ev => {
 });
 $('fin-neueKat').addEventListener('click', () => { if (F) kategorieForm(''); });
 $('blatt-hg').addEventListener('click', blattZu);
+// Fenster nach unten wegwischen, wie bei iOS üblich.
+(function wischen() {
+  const b = $('blatt'), hg = $('blatt-hg');
+  let y0 = null, dy = 0, t0 = 0, zieht = false;
+  const zurueck = () => { b.style.transition = ''; b.style.transform = ''; hg.style.transition = ''; hg.style.opacity = ''; };
+  const los = () => {
+    if (y0 === null) return; y0 = null;
+    if (!zieht) return; zieht = false;
+    const schnell = dy / Math.max(1, Date.now() - t0) > 0.6;
+    b.style.transition = 'transform .2s ease'; hg.style.transition = 'opacity .2s ease';
+    if (dy > 110 || (schnell && dy > 40)) { b.style.transform = 'translateY(100%)'; hg.style.opacity = '0'; setTimeout(() => { blattZu(); zurueck(); }, 200); }
+    else { b.style.transform = 'translateY(0)'; hg.style.opacity = ''; setTimeout(zurueck, 220); }
+  };
+  b.addEventListener('touchstart', ev => {
+    if (ev.touches.length !== 1 || (b.scrollTop > 0 && !ev.target.closest('.griff, h2'))) { y0 = null; return; }
+    y0 = ev.touches[0].clientY; dy = 0; t0 = Date.now(); zieht = false;
+  }, { passive: true });
+  b.addEventListener('touchmove', ev => {
+    if (y0 === null) return;
+    dy = ev.touches[0].clientY - y0;
+    if (!zieht) {
+      if (dy < -4) { y0 = null; return; }
+      if (dy < 8) return;
+      zieht = true; b.style.transition = 'none'; hg.style.transition = 'none';
+      const fokus = document.activeElement; if (fokus && b.contains(fokus)) fokus.blur();
+    }
+    ev.preventDefault();
+    b.style.transform = 'translateY(' + Math.max(0, dy) + 'px)';
+    hg.style.opacity = String(Math.max(0, 1 - dy / 400));
+  }, { passive: false });
+  b.addEventListener('touchend', los);
+  b.addEventListener('touchcancel', () => { dy = 0; los(); });
+})();
 $('blatt-form').addEventListener('click', ev => { if (ev.target.closest('[data-zu]')) blattZu(); });
 $('blatt-form').addEventListener('submit', ev => { ev.preventDefault(); if (blattSenden) blattSenden(ev.submitter || $('blatt-form').querySelector('button[type=submit]')); });
 
 // ---------- Erspartes ----------
 let P = null, spLaeuft = false;
-const SP_GRUPPEN = [['Rücklage', 'Rücklagen'], ['Depot', 'Depots'], ['Sparen', 'Sparen']];
+const SP_GRUPPEN = [['Rücklage', 'Rücklagen'], ['Sparen', 'Sparen']];
 function spMerken(p) { try { localStorage.setItem(SPEICHER + '.spar', JSON.stringify(p)); } catch (e) {} }
 function spOeffnen() {
   if (!P) { try { const alt = JSON.parse(localStorage.getItem(SPEICHER + '.spar')); if (alt) spZeigen(alt, true); } catch (e) {} }
@@ -496,25 +568,29 @@ function spOeffnen() {
   spLaden();
 }
 async function spLaden() {
-  if (spLaeuft || !S) return;
+  if (spLaeuft || !S || laufend.spar) return;
   spLaeuft = true;
-  try { const p = await anfrage('erspartes'); spMerken(p); spZeigen(p, false); }
+  try { const p = await anfrage('erspartes'); spMerken(p); if (!laufend.spar) spZeigen(p, false); }
   catch (e) { if (e instanceof Gesperrt) behandeln(e); else $('sp-status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; }
   finally { spLaeuft = false; }
 }
 function vorzeichen(n) { const r = Math.round(n * 100) / 100; return (r > 0 ? '+' : r < 0 ? '−' : '±') + euro(Math.abs(r)); }
 
-function spKurve(p) {
-  const svg = $('sp-kurve'), achse = $('sp-achse'), w = (p.summen || []).map((v, i) => ({ v, i })).filter(x => x.v !== null);
-  if (w.length < 2) { svg.setAttribute('hidden', ''); achse.hidden = true; return; }
-  const min = Math.min(...w.map(x => x.v)), max = Math.max(...w.map(x => x.v)), spanne = max - min || 1;
-  const x0 = w[0].i, xn = w[w.length - 1].i;
-  const pt = x => [((x.i - x0) / Math.max(1, xn - x0)) * 300, 54 - ((x.v - min) / spanne) * 48];
-  const pts = w.map(pt).map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1));
-  svg.innerHTML = '<path class="flaeche" d="M' + pts.join(' L') + ' L300,60 L0,60 Z"/><path class="linie" d="M' + pts.join(' L') + '"/>';
-  achse.innerHTML = '<span>' + esc(p.monate[x0]) + '</span><span>' + esc(p.monate[xn]) + '</span>';
-  svg.removeAttribute('hidden'); achse.hidden = false;
+// Summen einer Gruppe von Töpfen: Stand, Sparrate, Monatswerte für die Kurve.
+function spSumme(liste) {
+  const n = Math.max(0, ...liste.map(t => (t.reihe || []).length));
+  const reihe = Array.from({ length: n }, (_, i) => liste.some(t => t.reihe && t.reihe[i] !== null && t.reihe[i] !== undefined) ? liste.reduce((a, t) => a + ((t.reihe && t.reihe[i]) || 0), 0) : null);
+  return { stand: liste.reduce((a, t) => a + (t.stand || 0), 0), rate: liste.reduce((a, t) => a + (t.rate || 0), 0), reihe, vormonat: n > 1 ? reihe[n - 2] : null };
 }
+function kurveHtml(reihe, monate) {
+  const w = (reihe || []).map((v, i) => ({ v, i })).filter(x => x.v !== null);
+  if (w.length < 2) return '';
+  const min = Math.min(...w.map(x => x.v)), max = Math.max(...w.map(x => x.v)), spanne = max - min || 1, x0 = w[0].i, xn = w[w.length - 1].i;
+  const pts = w.map(x => (((x.i - x0) / Math.max(1, xn - x0)) * 300).toFixed(1) + ',' + (54 - ((x.v - min) / spanne) * 48).toFixed(1));
+  return '<svg class="kurve" viewBox="0 0 300 60" preserveAspectRatio="none" aria-hidden="true"><path class="flaeche" d="M' + pts.join(' L') + ' L300,60 L0,60 Z"/><path class="linie" d="M' + pts.join(' L') + '"/></svg>' +
+    '<div class="kurve-achse"><span>' + esc((monate || [])[x0] || '') + '</span><span>' + esc((monate || [])[xn] || '') + '</span></div>';
+}
+function seitVormonat(g) { return g.vormonat === null || g.vormonat === undefined ? '–' : vorzeichen(g.stand - g.vormonat); }
 
 function topfHtml(t, i) {
   const vor = t.reihe && t.reihe.length > 1 ? t.reihe[t.reihe.length - 2] : null;
@@ -525,7 +601,7 @@ function topfHtml(t, i) {
   let ziel = '';
   if (t.ziel) {
     const fehlt = t.ziel - t.stand;
-    ziel = '<div class="balken' + (fehlt > 0 ? ' gelb' : '') + '"><i data-w="' + Math.min(1, t.stand / t.ziel).toFixed(4) + '"></i></div>' +
+    ziel = '<div class="balken' + (fehlt > 0 ? ' gelb' : '') + '"><i data-w="' + Math.min(1, Math.max(0, t.stand / t.ziel)).toFixed(4) + '"></i></div>' +
       '<div class="u' + (fehlt <= 0 ? ' ok' : '') + '">' + (fehlt <= 0 ? '✓ Ziel von ' + euro(t.ziel) + ' erreicht' : 'Ziel ' + euro(t.ziel) + ' · fehlen ' + euro(fehlt)) + '</div>';
   }
   const diff = !t.leer && vor !== null && Math.abs(t.stand - vor) >= 0.005 ? ' <span class="' + (t.stand > vor ? 'plus' : 'minus') + '">' + vorzeichen(t.stand - vor) + '</span>' : '';
@@ -536,34 +612,30 @@ function topfHtml(t, i) {
 function spZeigen(p, alt) {
   P = p;
   $('sp-status').innerHTML = alt ? '<div class="status alt">Letzter Stand, wird aktualisiert …</div>' : '';
-  $('sp-gesamt').textContent = euro(p.gesamt);
-  $('sp-diff').textContent = p.vormonat === null || p.vormonat === undefined ? '–' : vorzeichen(p.gesamt - p.vormonat);
-  $('sp-rate').textContent = euro(p.rate);
-  spKurve(p);
+  const alle = p.toepfe.map((t, i) => ({ t, i })), sparen = alle.filter(x => x.t.art !== 'Depot'), depots = alle.filter(x => x.t.art === 'Depot');
+  const g = spSumme(sparen.map(x => x.t));
+  $('sp-gesamt').textContent = euro(g.stand);
+  $('sp-diff').textContent = seitVormonat(g);
+  $('sp-rate').textContent = euro(g.rate);
+  $('sp-kurve').innerHTML = kurveHtml(g.reihe, p.monate);
   $('sp-gruppen').innerHTML = SP_GRUPPEN.map(([art, titel]) => {
-    const liste = p.toepfe.map((t, i) => ({ t, i })).filter(x => x.t.art === art);
+    const liste = sparen.filter(x => x.t.art === art);
     if (!liste.length) return '';
-    const summe = liste.reduce((a, x) => a + x.t.stand, 0);
-    return '<div class="titel-klein zeile-sb"><span>' + titel + '</span><span>' + euro(summe) + '</span></div>' + liste.map(x => topfHtml(x.t, x.i)).join('');
+    return '<div class="titel-klein zeile-sb"><span>' + titel + '</span><span>' + euro(liste.reduce((a, x) => a + x.t.stand, 0)) + '</span></div>' + liste.map(x => topfHtml(x.t, x.i)).join('');
   }).join('') || '<div class="leer">Noch keine Töpfe.</div>';
-  $('sp-gruppen').querySelectorAll('i[data-w]').forEach(i => breite(i, Number(i.dataset.w)));
-}
-
-async function spAusfuehren(p, text, knopf) {
-  if (knopf) { knopf.disabled = true; knopf.dataset.t = knopf.textContent; knopf.textContent = 'Wird gespeichert …'; }
-  try {
-    const d = await anfrage('topf', p);
-    blattZu(); spMerken(d); spZeigen(d, false);
-    toast(text, d.rueckId ? () => spRueckgaengig(d.rueckId) : null);
-  } catch (e) {
-    if (knopf) { knopf.disabled = false; knopf.textContent = knopf.dataset.t; }
-    if (e instanceof Gesperrt) { blattZu(); behandeln(e); } else toast(e.message);
-  }
-}
-async function spRueckgaengig(id) {
-  toast('Wird rückgängig gemacht …');
-  try { const d = await anfrage('rueckgaengig', { id, bereich: 'spar' }); spMerken(d); spZeigen(d, false); toast('Rückgängig gemacht'); }
-  catch (e) { if (e instanceof Gesperrt) behandeln(e); else toast(e.message); }
+  // Depot getrennt: eigene Karte mit Wert, Sparrate und Verlauf. Bei nur einem Depot ist die Karte selbst zum Antippen.
+  if (depots.length) {
+    const d = spSumme(depots.map(x => x.t)), eins = depots.length === 1 ? depots[0] : null;
+    const stand = eins && eins.t.leer ? 'eintragen' : euro(d.stand);
+    $('sp-depot').innerHTML = '<div class="titel-klein">Depot</div>' +
+      '<div class="held depot' + (eins ? ' tippbar' : '') + '"' + (eins ? ' data-i="' + eins.i + '"' : '') + '>' +
+      '<div class="held-l">' + esc(eins ? eins.t.name : 'Depots gesamt') + (eins && eins.t.datum && !eins.t.leer ? ' · Stand vom ' + esc(datumDE(eins.t.datum)) : '') + '</div>' +
+      '<div class="held-w' + (eins && eins.t.leer ? ' klein' : '') + '">' + esc(stand) + '</div>' +
+      '<div class="held-reihe"><div><span>Seit Vormonat</span><b>' + esc(seitVormonat(d)) + '</b></div><div><span>Sparrate im Monat</span><b>' + esc(euro(d.rate)) + '</b></div></div>' +
+      kurveHtml(d.reihe, p.monate) + '</div>' +
+      (eins ? '' : depots.map(x => topfHtml(x.t, x.i)).join(''));
+  } else $('sp-depot').innerHTML = '';
+  $('s-erspartes').querySelectorAll('i[data-w]').forEach(i => breite(i, Number(i.dataset.w)));
 }
 
 function topfBearbeiten(i) {
@@ -583,14 +655,22 @@ function topfBearbeiten(i) {
     if (stand && isNaN(zahlAus(stand))) { toast('Bitte beim Stand eine Zahl eintragen.'); return; }
     if (rate && isNaN(zahlAus(rate))) { toast('Bitte bei der Sparrate eine Zahl eintragen.'); return; }
     const werte = { name, art: neueArt, stand: stand ? String(zahlAus(stand)) : '', rate: rate ? String(zahlAus(rate)) : '' };
-    if (t) spAusfuehren(Object.assign(werte, { modus: 'aendern', id: t.id }), 'Gespeichert', knopf);
-    else spAusfuehren(Object.assign(werte, { modus: 'neu' }), '„' + name + '“ angelegt', knopf);
+    const lokal = k => {
+      const heute = new Date(), iso = heute.getFullYear() + '-' + String(heute.getMonth() + 1).padStart(2, '0') + '-' + String(heute.getDate()).padStart(2, '0');
+      const x = t ? k.toepfe[i] : { id: 'neu', ziel: null, fest: false, datum: '', reihe: (k.monate || []).map(() => null), stand: 0, leer: true };
+      const alt = x.leer ? null : x.stand;
+      x.name = name; x.art = t && t.id === 'jaehrlich' ? 'Rücklage' : neueArt; x.rate = werte.rate === '' ? 0 : Number(werte.rate);
+      x.leer = werte.stand === ''; x.stand = x.leer ? 0 : Number(werte.stand);
+      if ((x.leer ? null : x.stand) !== alt) { x.datum = x.leer ? '' : iso; if (x.reihe && x.reihe.length) x.reihe[x.reihe.length - 1] = x.leer ? null : x.stand; }
+      if (!t) k.toepfe.push(x);
+    };
+    spSofort(t ? Object.assign(werte, { modus: 'aendern', id: t.id }) : Object.assign(werte, { modus: 'neu' }), t ? 'Gespeichert' : '„' + name + '“ angelegt', lokal);
   });
   if (!t) setTimeout(() => $('f-tname').focus(), 250);
   const l = $('blatt-form').querySelector('[data-loeschen]');
-  if (l) l.addEventListener('click', () => { if (confirm('„' + t.name + '“ löschen? Du kannst es danach kurz rückgängig machen.')) spAusfuehren({ modus: 'loeschen', id: t.id }, '„' + t.name + '“ gelöscht', l); });
+  if (l) l.addEventListener('click', () => { if (confirm('„' + t.name + '“ löschen? Du kannst es danach kurz rückgängig machen.')) spSofort({ modus: 'loeschen', id: t.id }, '„' + t.name + '“ gelöscht', k => k.toepfe.splice(i, 1)); });
 }
-$('sp-gruppen').addEventListener('click', ev => { const k = ev.target.closest('.topf'); if (k && P) topfBearbeiten(Number(k.dataset.i)); });
+$('s-erspartes').addEventListener('click', ev => { const k = ev.target.closest('.topf, .held.tippbar'); if (k && P) topfBearbeiten(Number(k.dataset.i)); });
 $('sp-neu').addEventListener('click', () => { if (P) topfBearbeiten(); });
 
 // ---------- Start ----------
