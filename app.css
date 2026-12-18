@@ -160,4 +160,66 @@ nav button.aktiv svg{stroke-width:2.2}
 .skelett{color:transparent!important;background:linear-gradient(90deg,rgba(255,255,255,.14),rgba(255,255,255,.28),rgba(255,255,255,.14));background-size:200% 100%;border-radius:8px;animation:schimmer 1.2s linear infinite}
 @keyframes schimmer{to{background-position:-200% 0}}
 
-#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);z-index:9;background:#16202c;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;font-weight:500;max-width:90%;box-shadow:0 6px 20px rgba(0,0,0,.25);white-space:nowrap}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);z-index:30;background:#16202c;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;font-weight:500;max-width:92%;box-shadow:0 6px 20px rgba(0,0,0,.25);white-space:nowrap;display:flex;align-items:center;gap:14px}
+#toast[hidden]{display:none}
+#toast-knopf{width:auto;margin:0;padding:0;background:none;color:#8fd1ae;font-size:14px;font-weight:700}
+
+/* Finanzen */
+.held-reihe.drei{grid-template-columns:repeat(3,1fr)}
+.filter{display:flex;gap:6px;overflow-x:auto;margin:2px -16px 12px;padding:0 16px;scrollbar-width:none}
+.filter::-webkit-scrollbar{display:none}
+.filter button{width:auto;flex:none;margin:0;padding:7px 14px;font-size:13px;border-radius:999px;background:var(--karte);color:var(--leise);font-weight:600;box-shadow:var(--schatten)}
+.filter button.an{background:var(--gruen);color:#fff}
+.kat{background:var(--karte);border-radius:var(--r);margin-bottom:10px;box-shadow:var(--schatten);overflow:hidden}
+.kat-kopf{display:flex;align-items:center;gap:12px;padding:14px;cursor:pointer}
+.kat-kopf .info{flex:1;min-width:0}
+.kat-kopf .t{font-weight:600;font-size:15px}
+.kat-kopf .u{margin-top:2px}
+.kat-kopf .betrag{font-weight:700;font-size:16px;white-space:nowrap}
+.kat-kopf .pfeil{color:var(--leise);transition:transform .2s}
+.kat-kopf .pfeil svg{width:18px;height:18px}
+.kat.offen .kat-kopf .pfeil{transform:rotate(90deg)}
+.kat .balken{margin-top:8px;height:6px}
+.kat.budget .balken i{background:var(--gelb)}
+.kat-inhalt{display:none;border-top:1px solid var(--linie);padding:2px 14px 10px}
+.kat.offen .kat-inhalt{display:block}
+.posten{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--linie);cursor:pointer}
+.posten:last-of-type{border-bottom:0}
+.posten .info{flex:1;min-width:0}
+.posten .n{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.posten .m{font-size:12px;color:var(--leise);margin-top:2px}
+.posten .b{text-align:right;white-space:nowrap;font-weight:600;font-size:15px}
+.posten .b small{display:block;font-weight:400;font-size:11px;color:var(--leise)}
+.posten.fest{cursor:default}
+.kat-fuss{display:flex;gap:8px}
+.kat-fuss button,button.zweit{margin-top:8px;padding:10px;font-size:14px;background:var(--feld);color:var(--text);border-radius:12px}
+button.zweit{margin:4px 0 0;background:var(--karte);box-shadow:var(--schatten);color:var(--gruen-text)}
+.kat-fuss button.klein{flex:0 0 auto;width:auto;padding:10px 14px;color:var(--leise)}
+.liste-k{background:var(--karte);border-radius:var(--r);padding:4px 16px;box-shadow:var(--schatten)}
+.liste-k .r{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--linie);font-size:14px}
+.liste-k .r:last-child{border-bottom:0}
+.liste-k .r b{white-space:nowrap}
+.liste-k .r .m{font-size:12px;color:var(--leise);margin-top:2px}
+.liste-k .r.summe{color:var(--leise)}
+.liste-k .r.bald .m{color:var(--gelb-text);font-weight:600}
+
+/* Bearbeiten-Blatt */
+#blatt-hg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.4)}
+#blatt{position:fixed;left:0;right:0;bottom:0;z-index:21;background:var(--bg);border-radius:22px 22px 0 0;
+  padding:8px 16px calc(env(safe-area-inset-bottom) + 16px);max-height:88vh;overflow-y:auto;box-shadow:0 -8px 30px rgba(0,0,0,.25);animation:hoch .22s ease}
+@keyframes hoch{from{transform:translateY(40px);opacity:.4}}
+#blatt .griff{width:40px;height:5px;border-radius:9px;background:var(--linie);margin:0 auto 12px}
+#blatt h2{margin:0 0 12px;font-size:19px}
+#blatt .diff{font-size:13px;margin-top:6px;min-height:1em;color:var(--leise)}
+#blatt .diff.plus{color:var(--rot)}
+#blatt .diff.minus{color:var(--gruen-text)}
+#blatt .knoepfe{display:flex;gap:8px}
+#blatt .knoepfe button{flex:1}
+#blatt button.loeschen{background:var(--rot-hell);color:var(--rot)}
+#blatt button.abbr{background:var(--feld);color:var(--text)}
+#blatt .hinweis-fest{font-size:13px;color:var(--leise);background:var(--feld);border-radius:12px;padding:10px 12px;margin-top:12px}
+.text.abstand{margin:10px 0 0}
+#fin-held .held-reihe{gap:8px}
+#fin-held .held-reihe div{flex:1;min-width:0;padding-left:10px;padding-right:10px}
+#fin-held .held-reihe b{font-size:14px;white-space:nowrap}
+#fin-held .held-reihe span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

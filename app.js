@@ -100,14 +100,20 @@ function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 function zahl(x) { return x === '' || x === null || x === undefined ? '' : String(x).replace('.', ','); }
 function zahlAus(s) { const m = String(s === undefined || s === null ? '' : s).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.').replace('−', '-').match(/[+-]?\d+(\.\d+)?/); return m ? Number(m[0]) : NaN; }
 function std(n) { return (Math.round(n * 100) / 100).toFixed(2).replace('.', ',') + ' Std.'; }
-function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastZeit); toastZeit = setTimeout(() => { el.hidden = true; }, 3000); }
+let toastAktion = null;
+function toast(t, aktion) {
+  const el = $('toast'), k = $('toast-knopf');
+  $('toast-text').textContent = t; toastAktion = aktion || null; k.hidden = !aktion; el.hidden = false;
+  clearTimeout(toastZeit); toastZeit = setTimeout(() => { el.hidden = true; toastAktion = null; }, aktion ? 7000 : 3000);
+}
 function ansicht(name) {
   for (const id of ['start', 'login', 'inhalt']) $(id).hidden = id !== name;
   const drin = name === 'inhalt';
   $('leiste').hidden = !drin; $('ab').hidden = !drin;
 }
 function seiteZeigen(name) {
-  for (const s of ['uebersicht', 'dienste', 'rechner']) $('s-' + s).hidden = s !== name;
+  for (const s of ['uebersicht', 'dienste', 'finanzen']) $('s-' + s).hidden = s !== name;
+  if (name === 'finanzen') finOeffnen();
   document.querySelectorAll('#leiste button').forEach(b => b.classList.toggle('aktiv', b.dataset.seite === name));
   window.scrollTo(0, 0);
 }
@@ -205,7 +211,6 @@ function zeigen(d, alt) {
   const h = (d.hinweise || []).slice(0, 5);
   $('hinweise').innerHTML = h.length ? '<div class="titel-klein">Hinweise</div>' + h.map(x => '<div class="hinw">' + esc(x) + '</div>').join('') : '';
 
-  if (!$('ed').value) { const t = new Date(); $('ed').value = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); }
 }
 
 function ladeZeigen() {
@@ -233,21 +238,12 @@ function behandeln(e) {
 function abmelden() {
   localStorage.removeItem(SPEICHER + '.schluessel');
   localStorage.removeItem(SPEICHER + '.daten');
-  S = null; D = null;
+  localStorage.removeItem(SPEICHER + '.fin');
+  S = null; D = null; F = null;
   $('pw').value = '';
   $('kopf').textContent = '\u00a0';
   seiteZeigen('uebersicht');
   ansicht('login');
-}
-
-function ergebnisZeigen(z) {
-  const rows = z.filter(r => r[0] || r[1]), haupt = rows.find(r => /^Mehr brutto/i.test(String(r[0])));
-  $('erg').innerHTML = '<div class="ergebnis">' +
-    (haupt ? '<div class="held"><div class="held-l">' + esc(haupt[0]) + '</div><div class="held-w">' + esc(haupt[1]) + '</div></div>' : '') +
-    '<div class="liste">' + rows.filter(r => r !== haupt).map(r => r[1] === '' || r[1] === undefined
-      ? '<div class="r leer2">' + esc(r[0]) + '</div>'
-      : '<div class="r"><span>' + esc(r[0]) + '</span><b>' + esc(r[1]) + '</b></div>').join('') + '</div></div>';
-  if (!haupt) $('erg').querySelector('.liste').style.borderRadius = 'var(--r)';
 }
 
 // ---------- Ereignisse ----------
@@ -303,15 +299,6 @@ $('dienste').addEventListener('submit', async ev => {
   } catch (e) { b.disabled = false; b.textContent = 'Speichern'; behandeln(e); if (!(e instanceof Gesperrt)) toast(e.message); }
 });
 
-$('rechner').addEventListener('submit', async ev => {
-  ev.preventDefault();
-  const b = $('rechnerBtn'); b.disabled = true;
-  $('erg').innerHTML = '<div class="warten">Wird gerechnet …</div>';
-  try { ergebnisZeigen(await anfrage('rechnen', { datum: $('ed').value, von: $('ev').value, bis: $('eb').value, nummer: $('en').value })); }
-  catch (e) { $('erg').innerHTML = ''; behandeln(e); if (!(e instanceof Gesperrt)) toast(e.message); }
-  finally { b.disabled = false; }
-});
-
 $('ab').addEventListener('click', async () => {
   const b = $('ab'); if (b.disabled) return;
   b.disabled = true; b.classList.add('dreht');
@@ -320,7 +307,185 @@ $('ab').addEventListener('click', async () => {
   finally { b.disabled = false; b.classList.remove('dreht'); }
 });
 $('abmelden').addEventListener('click', () => { if (confirm('Auf diesem Handy abmelden? Beim nächsten Öffnen fragt die App wieder nach dem Passwort.')) abmelden(); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S && D) laden(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S && D) { laden(); if (!$('s-finanzen').hidden) finLaden(); } });
+$('toast-knopf').addEventListener('click', () => { const a = toastAktion; $('toast').hidden = true; toastAktion = null; if (a) a(); });
+
+
+// ---------- Finanzen ----------
+let F = null, finFilter = '', finOffen = new Set(), finLaeuft = false;
+const EUR = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+function euro(n) { return EUR.format(Number(n) || 0); }
+function datumDE(t) { const m = String(t || '').match(/^(\d{4})-(\d\d)-(\d\d)$/); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; }
+function finMerken(f) { try { localStorage.setItem(SPEICHER + '.fin', JSON.stringify(f)); } catch (e) {} }
+
+function finOeffnen() {
+  if (!F) { try { const alt = JSON.parse(localStorage.getItem(SPEICHER + '.fin')); if (alt) finZeigen(alt, true); } catch (e) {} }
+  if (!F) $('fin-status').innerHTML = '<div class="status alt">Wird geladen …</div>';
+  finLaden();
+}
+async function finLaden() {
+  if (finLaeuft || !S) return;
+  finLaeuft = true;
+  try { const f = await anfrage('finanzen'); finMerken(f); finZeigen(f, false); }
+  catch (e) { if (e instanceof Gesperrt) behandeln(e); else $('fin-status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; }
+  finally { finLaeuft = false; }
+}
+
+function postenMeta(k, p) {
+  const t = [];
+  if (p.rhythmus === 'jährlich') t.push('jährlich ' + euro(p.betrag));
+  if (p.extra) t.push((/Läuft/.test(k.extra) ? 'bis ' : '') + datumDE(p.extra));
+  if (p.konto) t.push(p.konto);
+  if (p.ab) t.push(p.ab);
+  if (p.fest) t.push('wird berechnet');
+  return t.join(' · ');
+}
+
+function finZeigen(f, alt) {
+  F = f;
+  $('fin-status').innerHTML = alt ? '<div class="status alt">Letzter Stand, wird aktualisiert …</div>' : '';
+  $('fin-uebrig').textContent = euro(f.uebrig);
+  $('fin-uebrig').style.color = f.uebrig < 0 ? '#ffb4b4' : '';
+  $('fin-ein').textContent = euro(f.einkommen); $('fin-aus').textContent = euro(f.ausgaben); $('fin-frei').textContent = euro(f.frei);
+
+  const konten = (f.konten || []).filter(k => f.kategorien.some(c => c.posten.some(p => p.konto === k)));
+  if (finFilter && !konten.includes(finFilter)) finFilter = '';
+  $('fin-filter').innerHTML = konten.length ? ['', ...konten].map(k => '<button type="button" data-konto="' + esc(k) + '" class="' + (k === finFilter ? 'an' : '') + '">' + esc(k || 'Alle') + '</button>').join('') : '';
+
+  $('fin-kategorien').innerHTML = f.kategorien.map((k, ki) => {
+    if (finFilter && k.art === 'einkommen') return '';
+    const liste = k.posten.map((p, pi) => ({ p, pi })).filter(e => !finFilter || e.p.konto === finFilter);
+    if (finFilter && !liste.length) return '';
+    const summe = finFilter ? liste.reduce((a, e) => a + (e.p.proMonat || 0), 0) : k.summe;
+    const anteil = k.art === 'einkommen' ? 0 : (f.ausgaben ? summe / f.ausgaben : 0);
+    const offen = finOffen.has(k.name) || !!finFilter;
+    const zeilen = liste.map(e => '<div class="posten' + (e.p.fest ? ' fest' : '') + '" data-k="' + ki + '" data-p="' + e.pi + '">' +
+      '<div class="info"><div class="n">' + esc(e.p.name || '(ohne Namen)') + '</div>' + (postenMeta(k, e.p) ? '<div class="m">' + esc(postenMeta(k, e.p)) + '</div>' : '') + '</div>' +
+      '<div class="b">' + euro(e.p.proMonat) + (e.p.rhythmus === 'jährlich' ? '<small>im Monat</small>' : '') + '</div></div>').join('');
+    return '<div class="kat' + (offen ? ' offen' : '') + (k.budget ? ' budget' : '') + '" data-k="' + ki + '">' +
+      '<div class="kat-kopf"><div class="info"><div class="zeile-sb"><div class="t">' + esc(k.titel || k.name) + '</div><div class="betrag">' + euro(summe) + '</div></div>' +
+      '<div class="u">' + liste.length + (liste.length === 1 ? ' Posten' : ' Posten') + (anteil ? ' · ' + Math.round(anteil * 100) + ' % der Ausgaben' : '') + '</div>' +
+      (anteil ? '<div class="balken"><i data-w="' + anteil.toFixed(4) + '"></i></div>' : '') + '</div>' +
+      '<div class="pfeil"><svg><use href="#i-pfeil"/></svg></div></div>' +
+      '<div class="kat-inhalt">' + (zeilen || '<div class="leer">Noch keine Posten.</div>') +
+      '<div class="kat-fuss"><button type="button" data-neu="' + ki + '">+ Posten hinzufügen</button>' +
+      (k.art === 'ausgabe' ? '<button type="button" class="klein" data-umbenennen="' + ki + '">Umbenennen</button>' : '') + '</div></div></div>';
+  }).join('');
+  $('fin-kategorien').querySelectorAll('i[data-w]').forEach(i => breite(i, Number(i.dataset.w)));
+  if (finFilter && !alt) {
+    const summe = f.kategorien.filter(k => k.art !== 'einkommen').reduce((a, k) => a + k.posten.filter(p => p.konto === finFilter).reduce((b, p) => b + (p.proMonat || 0), 0), 0);
+    $('fin-status').innerHTML = '<div class="status ok">Von ' + esc(finFilter) + ' gehen im Monat ' + euro(summe) + ' ab.</div>';
+  }
+  $('fin-neueKat').hidden = !!finFilter;
+
+  const ab = (f.abbuchungen || []);
+  $('fin-abbuchungen').innerHTML = ab.length || f.zuruecklegen ? '<div class="titel-klein">Nächste Abbuchungen</div><div class="liste-k">' +
+    ab.map(a => { const tage = Number((String(a.wann).match(/in (\d+) Tag/) || [])[1]); return '<div class="r' + (tage <= 30 || /heute/.test(a.wann) ? ' bald' : '') + '"><div><div>' + esc(a.name) + '</div><div class="m">' + esc(a.wann) + '</div></div><b>' + euro(a.betrag) + '</b></div>'; }).join('') +
+    (f.zuruecklegen ? '<div class="r summe"><span>Dafür im Monat zurücklegen</span><b>' + euro(f.zuruecklegen) + '</b></div>' : '') + '</div>' : '';
+
+  const kr = (f.kredite || []);
+  $('fin-kredite').innerHTML = kr.length ? '<div class="titel-klein">Kredite und Raten</div><div class="liste-k">' +
+    kr.map(k => { const m = Number((String(k.info).match(/noch (\d+) Monat/) || [])[1]); const bald = /endet diesen Monat/.test(k.info) || (m && m <= 3);
+      return '<div class="r' + (bald ? ' bald' : '') + '"><div><div>' + esc(k.name) + '</div><div class="m">' + esc(k.info) + (bald ? ' – bald abbezahlt' : '') + '</div></div><b>' + euro(k.betrag) + '</b></div>'; }).join('') + '</div>' : '';
+}
+
+// ----- Bearbeiten-Blatt -----
+let blattSenden = null;
+function blattAuf(titel, html, senden) {
+  $('blatt-titel').textContent = titel; $('blatt-form').innerHTML = html; blattSenden = senden;
+  $('blatt').hidden = false; $('blatt-hg').hidden = false;
+  const erstes = $('blatt-form').querySelector('input:not([type=radio]):not([readonly])'); if (erstes && !erstes.value) setTimeout(() => erstes.focus(), 250);
+}
+function blattZu() { $('blatt').hidden = true; $('blatt-hg').hidden = true; blattSenden = null; }
+
+function postenForm(k, p) {
+  const neu = !p; p = p || { name: '', betrag: '', rhythmus: 'monatlich', extra: '', konto: '', ab: '' };
+  const opt = (liste, wert) => (liste.includes(wert) || !wert ? liste : [...liste, wert]).map(v => '<option value="' + esc(v) + '"' + (v === wert ? ' selected' : '') + '>' + esc(v || '–') + '</option>').join('');
+  const r = (v, t) => '<label><input type="radio" name="rhythmus" value="' + v + '"' + (p.rhythmus === v ? ' checked' : '') + '>' + t + '</label>';
+  let h = '<label for="f-name">Name</label><input id="f-name" name="name" maxlength="60" autocomplete="off" value="' + esc(p.name) + '" required>';
+  if (p.fest) h += '<div class="hinweis-fest">Der Betrag wird in der Tabelle aus deinen Diensten berechnet: ' + euro(p.betrag) + '. Ändern kannst du hier nur den Namen.</div>';
+  else {
+    h += '<label for="f-betrag">Betrag in €</label><input id="f-betrag" name="betrag" inputmode="decimal" autocomplete="off" value="' + esc(neu ? '' : zahl(p.betrag)) + '" required>' +
+      '<div class="diff" id="f-diff"></div>' +
+      '<label>Rhythmus</label><div class="wahl">' + r('monatlich', 'Monatlich') + r('jährlich', 'Jährlich') + '</div>';
+    if (k.extra) h += '<label for="f-extra">' + esc(k.extra) + '</label><input id="f-extra" name="extra" type="date" value="' + esc(p.extra || '') + '">';
+    if (k.art !== 'einkommen') h += '<div class="zeile"><div><label for="f-konto">Konto</label><select id="f-konto" name="konto">' + opt(['', ...(F.konten || [])], p.konto) + '</select></div>' +
+      '<div><label for="f-ab">Abgebucht</label><select id="f-ab" name="ab">' + opt(['', 'Anfang', 'Mitte', 'Ende'], p.ab) + '</select></div></div>';
+  }
+  h += '<div class="knoepfe"><button type="button" class="abbr" data-zu>Abbrechen</button><button type="submit">Speichern</button></div>';
+  if (!neu && !p.fest) h += '<button type="button" class="loeschen" data-loeschen>Posten löschen</button>';
+  return h;
+}
+function proMonat(betrag, rhythmus) { const b = zahlAus(betrag); return isNaN(b) ? NaN : rhythmus === 'jährlich' ? b / 12 : b; }
+function diffZeigen(p) {
+  const f = $('blatt-form'), el = $('f-diff'); if (!el || !p) return;
+  const neu = proMonat(f.betrag.value, (f.querySelector('input[name=rhythmus]:checked') || {}).value), d = Math.round((neu - p.proMonat) * 100) / 100;
+  el.className = 'diff' + (d > 0 ? ' plus' : d < 0 ? ' minus' : '');
+  el.textContent = isNaN(d) || !d ? '' : (d > 0 ? '+' : '−') + euro(Math.abs(d)).replace('-', '') + ' pro Monat gegenüber vorher';
+}
+
+async function finAusfuehren(aktion, p, text, knopf) {
+  if (knopf) { knopf.disabled = true; knopf.dataset.t = knopf.textContent; knopf.textContent = 'Wird gespeichert …'; }
+  try {
+    const f = await anfrage(aktion, p);
+    blattZu(); finMerken(f); finZeigen(f, false);
+    toast(text, f.rueckId ? () => finRueckgaengig(f.rueckId) : null);
+  } catch (e) {
+    if (knopf) { knopf.disabled = false; knopf.textContent = knopf.dataset.t; }
+    if (e instanceof Gesperrt) { blattZu(); behandeln(e); } else toast(e.message);
+  }
+}
+async function finRueckgaengig(id) {
+  toast('Wird rückgängig gemacht …');
+  try { const f = await anfrage('rueckgaengig', { id }); finMerken(f); finZeigen(f, false); toast('Rückgängig gemacht'); }
+  catch (e) { if (e instanceof Gesperrt) behandeln(e); else toast(e.message); }
+}
+
+function postenBearbeiten(ki, pi) {
+  const k = F.kategorien[ki], p = pi === undefined ? null : k.posten[pi];
+  blattAuf(p ? p.name || 'Posten' : 'Neu in ' + (k.titel || k.name), postenForm(k, p), knopf => {
+    const f = $('blatt-form'), werte = { kategorie: k.name, name: f.name.value.trim() };
+    if (!(p && p.fest)) Object.assign(werte, { betrag: f.betrag.value.trim(), rhythmus: (f.querySelector('input[name=rhythmus]:checked') || {}).value || 'monatlich', extra: f.extra ? f.extra.value : '', konto: f.konto ? f.konto.value : '', ab: f.ab ? f.ab.value : '' });
+    else Object.assign(werte, { betrag: p.betrag, rhythmus: p.rhythmus, extra: p.extra, konto: p.konto, ab: p.ab });
+    if (!werte.name) { toast('Bitte einen Namen eintragen.'); return; }
+    if (!(p && p.fest) && isNaN(zahlAus(werte.betrag))) { toast('Bitte einen Betrag eintragen.'); return; }
+    if (p) finAusfuehren('posten', Object.assign(werte, { modus: 'aendern', zeile: p.z, alt: p.name }), 'Gespeichert', knopf);
+    else finAusfuehren('posten', Object.assign(werte, { modus: 'neu' }), '„' + werte.name + '“ hinzugefügt', knopf);
+  });
+  if (p) {
+    $('blatt-form').addEventListener('input', () => diffZeigen(p));
+    const l = $('blatt-form').querySelector('[data-loeschen]');
+    if (l) l.addEventListener('click', () => { if (confirm('„' + p.name + '“ löschen? Du kannst es danach kurz rückgängig machen.')) finAusfuehren('posten', { modus: 'loeschen', kategorie: k.name, zeile: p.z, alt: p.name }, '„' + p.name + '“ gelöscht', l); });
+  }
+}
+function kategorieForm(alt) {
+  blattAuf(alt ? 'Kategorie umbenennen' : 'Neue Kategorie',
+    '<label for="f-kname">Name</label><input id="f-kname" name="kname" maxlength="40" autocomplete="off" value="' + esc(alt || '') + '" required>' +
+    (alt ? '' : '<p class="text klein abstand">Die Kategorie kommt vor die Budgets und erscheint auch im Überblick und im Dashboard Finanzen.</p>') +
+    '<div class="knoepfe"><button type="button" class="abbr" data-zu>Abbrechen</button><button type="submit">' + (alt ? 'Umbenennen' : 'Anlegen') + '</button></div>',
+    knopf => {
+      const name = $('blatt-form').kname.value.trim();
+      if (!name || name === alt) { blattZu(); return; }
+      if (alt) { finOffen.delete(alt); finOffen.add(name); }
+      else finOffen.add(name);
+      finAusfuehren('kategorie', alt ? { modus: 'umbenennen', alt, name } : { modus: 'neu', name }, alt ? 'Umbenannt in „' + name + '“' : 'Kategorie „' + name + '“ angelegt', knopf);
+    });
+}
+
+$('fin-filter').addEventListener('click', ev => { const b = ev.target.closest('button[data-konto]'); if (!b || !F) return; finFilter = b.dataset.konto; finZeigen(F, false); });
+$('fin-kategorien').addEventListener('click', ev => {
+  if (!F) return;
+  const n = ev.target.closest('[data-neu]'); if (n) { postenBearbeiten(Number(n.dataset.neu)); return; }
+  const u = ev.target.closest('[data-umbenennen]'); if (u) { kategorieForm(F.kategorien[Number(u.dataset.umbenennen)].name); return; }
+  const p = ev.target.closest('.posten');
+  if (p) { const k = F.kategorien[Number(p.dataset.k)], x = k.posten[Number(p.dataset.p)]; postenBearbeiten(Number(p.dataset.k), Number(p.dataset.p)); return; }
+  const kopf = ev.target.closest('.kat-kopf');
+  if (kopf) { const kat = kopf.parentElement, name = F.kategorien[Number(kat.dataset.k)].name; kat.classList.toggle('offen'); if (kat.classList.contains('offen')) finOffen.add(name); else finOffen.delete(name); }
+});
+$('fin-neueKat').addEventListener('click', () => { if (F) kategorieForm(''); });
+$('blatt-hg').addEventListener('click', blattZu);
+$('blatt-form').addEventListener('click', ev => { if (ev.target.closest('[data-zu]')) blattZu(); });
+$('blatt-form').addEventListener('submit', ev => { ev.preventDefault(); if (blattSenden) blattSenden(ev.submitter || $('blatt-form').querySelector('button[type=submit]')); });
 
 // ---------- Start ----------
 (async function start() {
