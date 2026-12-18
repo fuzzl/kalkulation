@@ -121,6 +121,12 @@ function seiteZeigen(name) {
 }
 // Kopfzeile bekommt beim Scrollen einen Glas-Hintergrund, wie bei iOS.
 window.addEventListener('scroll', () => $('kopfbereich').classList.toggle('glas', window.scrollY > 4), { passive: true });
+// Farbiger Punkt neben dem Stand: orange = wird aktualisiert, grün = aktuell, rot = Problem (Text steht dann darunter).
+function punkt(zustand, text) {
+  const p = $('punkt'); p.className = 'punkt ' + zustand;
+  p.title = text || { laedt: 'Wird aktualisiert', ok: 'Aktuell', fehler: 'Problem' }[zustand];
+  p.setAttribute('aria-label', p.title);
+}
 function wert(el, text) { const m = String(text).match(/^(.*?)\s*(Std\.|€)$/); el.innerHTML = m ? esc(m[1]) + '<small>' + esc(m[2]) + '</small>' : esc(text); }
 function breite(el, anteil) { el.style.width = Math.max(0, Math.min(100, anteil * 100)) + '%'; }
 
@@ -170,9 +176,8 @@ function zeigen(d, alt) {
   ansicht('inhalt');
   const monatsname = String(d.monat || '').split(' ')[0], jahr = Number((String(d.monat).match(/\d{4}/) || [new Date().getFullYear()])[0]);
   $('kopf').textContent = d.monat + ' · Stand ' + d.stand;
-  $('status').innerHTML = alt
-    ? '<div class="status alt">Letzter Stand, wird aktualisiert …</div>'
-    : '<div class="status ' + (d.ok ? 'ok' : 'fehler') + '">' + esc(d.ergebnis || 'Noch kein Abgleich') + '</div>';
+  $('status').innerHTML = !alt && !d.ok ? '<div class="status fehler">' + esc(d.ergebnis || 'Noch kein Abgleich') + '</div>' : '';
+  punkt(alt ? 'laedt' : d.ok ? 'ok' : 'fehler', alt ? '' : d.ergebnis);
 
   $('held-l').textContent = 'Auszahlung ' + monatsname;
   $('netto').textContent = d.netto; $('brutto').textContent = d.brutto; $('zuschlaege').textContent = d.zuschlaege;
@@ -219,7 +224,7 @@ function zeigen(d, alt) {
 
 function ladeZeigen() {
   ansicht('inhalt');
-  $('status').innerHTML = '<div class="status alt">Wird geladen …</div>';
+  $('status').innerHTML = ''; punkt('laedt');
   for (const id of ['netto', 'brutto', 'zuschlaege', 'konto', 'ueb', 'az', 'urlaub']) { $(id).textContent = '0000'; $(id).classList.add('skelett'); }
 }
 function skelettWeg() { document.querySelectorAll('.skelett').forEach(e => e.classList.remove('skelett')); }
@@ -236,7 +241,7 @@ async function laden() {
 
 function behandeln(e) {
   if (e instanceof Gesperrt) { abmelden(); $('loginFehler').textContent = e.message; return; }
-  if (D) { $('status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; }
+  if (D) { $('status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; punkt('fehler', e.message); }
   else { skelettWeg(); ansicht('login'); $('loginFehler').textContent = e.message; }
 }
 
@@ -404,7 +409,9 @@ function wischBereich(bereich, loeschen) {
   }, { passive: false });
   const ende = () => {
     if (!z) return;
-    const ziel = z; z = null; ziel.classList.remove('zieht'); wischSperre = Date.now();
+    const ziel = z; z = null;
+    if (richtung !== 'x') return;   // nur angetippt: ganz normal öffnen
+    ziel.classList.remove('zieht'); wischSperre = Date.now();
     if (-dx > ziel.offsetWidth * 0.55) wischWeg(ziel, loeschen);
     else if (-dx > 40) { const [v, k] = wischTeile(ziel); v.style.transform = 'translateX(' + -WISCH_BREIT + 'px)'; k.style.width = WISCH_BREIT + 'px'; ziel.classList.remove('weit'); wischOffen = ziel; }
     else wischSchliessen(ziel);
@@ -428,14 +435,14 @@ function finMerken(f) { try { localStorage.setItem(SPEICHER + '.fin', JSON.strin
 
 function finOeffnen() {
   if (!F) { try { const alt = JSON.parse(localStorage.getItem(SPEICHER + '.fin')); if (alt) finZeigen(alt, true); } catch (e) {} }
-  if (!F) $('fin-status').innerHTML = '<div class="status alt">Wird geladen …</div>';
+  punkt('laedt');
   finLaden();
 }
 async function finLaden() {
   if (finLaeuft || !S || laufend.fin) return;
   finLaeuft = true;
   try { const f = await anfrage('finanzen'); finMerken(f); if (!laufend.fin) finZeigen(f, false); }
-  catch (e) { if (e instanceof Gesperrt) behandeln(e); else $('fin-status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; }
+  catch (e) { if (e instanceof Gesperrt) behandeln(e); else { $('fin-status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; punkt('fehler', e.message); } }
   finally { finLaeuft = false; }
 }
 
@@ -454,7 +461,7 @@ function postenMeta(k, p) {
 
 function finZeigen(f, alt) {
   F = f;
-  $('fin-status').innerHTML = alt ? '<div class="status alt">Letzter Stand, wird aktualisiert …</div>' : '';
+  $('fin-status').innerHTML = ''; punkt(alt ? 'laedt' : 'ok');
   $('fin-uebrig').textContent = euro(f.uebrig);
   $('fin-uebrig').style.color = f.uebrig < 0 ? '#ffb4b4' : '';
   $('fin-ein').textContent = euro(f.einkommen); $('fin-aus').textContent = euro(f.ausgaben); $('fin-frei').textContent = euro(f.frei);
@@ -638,14 +645,14 @@ const SP_GRUPPEN = [['Rücklage', 'Rücklagen'], ['Sparen', 'Sparen']];
 function spMerken(p) { try { localStorage.setItem(SPEICHER + '.spar', JSON.stringify(p)); } catch (e) {} }
 function spOeffnen() {
   if (!P) { try { const alt = JSON.parse(localStorage.getItem(SPEICHER + '.spar')); if (alt) spZeigen(alt, true); } catch (e) {} }
-  if (!P) $('sp-status').innerHTML = '<div class="status alt">Wird geladen …</div>';
+  punkt('laedt');
   spLaden();
 }
 async function spLaden() {
   if (spLaeuft || !S || laufend.spar) return;
   spLaeuft = true;
   try { const p = await anfrage('erspartes'); spMerken(p); if (!laufend.spar) spZeigen(p, false); }
-  catch (e) { if (e instanceof Gesperrt) behandeln(e); else $('sp-status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; }
+  catch (e) { if (e instanceof Gesperrt) behandeln(e); else { $('sp-status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; punkt('fehler', e.message); } }
   finally { spLaeuft = false; }
 }
 function vorzeichen(n) { const r = Math.round(n * 100) / 100; return (r > 0 ? '+' : r < 0 ? '−' : '±') + euro(Math.abs(r)); }
@@ -685,7 +692,7 @@ function topfHtml(t, i) {
 
 function spZeigen(p, alt) {
   P = p;
-  $('sp-status').innerHTML = alt ? '<div class="status alt">Letzter Stand, wird aktualisiert …</div>' : '';
+  $('sp-status').innerHTML = ''; punkt(alt ? 'laedt' : 'ok');
   const alle = p.toepfe.map((t, i) => ({ t, i })), sparen = alle.filter(x => x.t.art !== 'Depot'), depots = alle.filter(x => x.t.art === 'Depot');
   const g = spSumme(sparen.map(x => x.t));
   $('sp-gesamt').textContent = euro(g.stand);

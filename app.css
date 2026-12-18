@@ -412,3 +412,11 @@ button.zweit{background:var(--karte);box-shadow:none;margin-top:6px}
 .wisch.karte{margin-bottom:12px}
 .topf,.d,.kat{margin-bottom:12px}
 .wisch.karte .topf{margin-bottom:0}
+
+/* Statuspunkt im Kopf */
+header p.unterzeile{display:flex;align-items:center;gap:7px}
+#kopf{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.punkt{width:9px;height:9px;border-radius:50%;flex:none;background:var(--leise);transition:background .3s ease}
+.punkt.ok{background:var(--gruen)}
+.punkt.laedt{background:var(--gelb);animation:puls 1.2s ease-in-out infinite}
+.punkt.fehler{background:var(--rot)}
