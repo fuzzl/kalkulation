@@ -426,6 +426,7 @@ async function sofort(bereich, aktion, parameter, text, lokal, rueckParameter) {
     const d = await anfrage(aktion, parameter);
     laufend[bereich]--; b.merken(d);
     if (!laufend[bereich]) b.zeigen(d);
+    finNachSparen(bereich);
     toast(text, d.rueckId ? () => zuruecknehmen(bereich, d.rueckId, rueckParameter) : null);
   } catch (e) {
     laufend[bereich]--;
@@ -434,10 +435,16 @@ async function sofort(bereich, aktion, parameter, text, lokal, rueckParameter) {
     toast('Nicht gespeichert: ' + e.message);
   }
 }
+// Sparraten stehen auch in den Finanzen: Ist der Reiter beim Ende des Speicherns schon offen, wird er neu geladen.
+async function finNachSparen(bereich) {
+  if (bereich !== 'spar') return;
+  while (finLaeuft) await new Promise(r => setTimeout(r, 200));
+  if (!$('s-finanzen').hidden) finLaden();
+}
 async function zuruecknehmen(bereich, id, extra) {
   const b = BEREICHE[bereich];
   laufend[bereich]++; toast('Wird rückgängig gemacht …');
-  try { const d = await anfrage('rueckgaengig', Object.assign({ id }, extra || {})); laufend[bereich]--; b.merken(d); if (!laufend[bereich]) b.zeigen(d); toast('Rückgängig gemacht'); }
+  try { const d = await anfrage('rueckgaengig', Object.assign({ id }, extra || {})); laufend[bereich]--; b.merken(d); if (!laufend[bereich]) b.zeigen(d); finNachSparen(bereich); toast('Rückgängig gemacht'); }
   catch (e) { laufend[bereich]--; if (e instanceof Gesperrt) behandeln(e); else toast(e.message); }
 }
 function spSofort(parameter, text, lokal) { sofort('spar', 'topf', parameter, text, lokal, { bereich: 'spar' }); }
@@ -540,7 +547,8 @@ function postenMeta(k, p) {
   else if (p.extra) t.push(datumDE(p.extra));
   if (p.konto) t.push(p.konto);
   if (p.ab) t.push(p.ab);
-  if (p.fest) t.push('wird berechnet');
+  if (p.topf) t.push('aus Erspartes');
+  else if (p.fest) t.push('wird berechnet');
   return t.join(' · ');
 }
 
@@ -571,8 +579,8 @@ function finZeigen(f, alt) {
       (anteil ? '<div class="balken"><i data-w="' + anteil.toFixed(4) + '"></i></div>' : '') + '</div>' +
       '<div class="pfeil"><svg><use href="#i-pfeil"/></svg></div></div>' +
       '<div class="kat-inhalt">' + (zeilen || '<div class="leer">Noch keine Posten.</div>') +
-      '<div class="kat-fuss"><button type="button" data-neu="' + ki + '">+ Posten hinzufügen</button>' +
-      (k.art === 'ausgabe' ? '<button type="button" class="klein" data-umbenennen="' + ki + '">Umbenennen</button>' : '') + '</div></div></div>';
+      '<div class="kat-fuss">' + (k.spar ? '<button type="button" data-spar>Unter „Erspartes“ bearbeiten</button>' : '<button type="button" data-neu="' + ki + '">+ Posten hinzufügen</button>') +
+      (k.art === 'ausgabe' && !k.spar ? '<button type="button" class="klein" data-umbenennen="' + ki + '">Umbenennen</button>' : '') + '</div></div></div>';
   }).join('');
   $('fin-kategorien').querySelectorAll('i[data-w]').forEach(i => breite(i, Number(i.dataset.w)));
   if (finFilter && !alt) {
@@ -679,10 +687,11 @@ function kategorieForm(alt) {
 $('fin-filter').addEventListener('click', ev => { const b = ev.target.closest('button[data-konto]'); if (!b || !F) return; finFilter = b.dataset.konto; finZeigen(F, false); });
 $('fin-kategorien').addEventListener('click', ev => {
   if (!F) return;
+  if (ev.target.closest('[data-spar]')) { seiteZeigen('erspartes'); scrollTo(0, 0); return; }
   const n = ev.target.closest('[data-neu]'); if (n) { postenBearbeiten(Number(n.dataset.neu)); return; }
   const u = ev.target.closest('[data-umbenennen]'); if (u) { kategorieForm(F.kategorien[Number(u.dataset.umbenennen)].name); return; }
   const p = ev.target.closest('.posten');
-  if (p) { const k = F.kategorien[Number(p.dataset.k)], x = k.posten[Number(p.dataset.p)]; postenBearbeiten(Number(p.dataset.k), Number(p.dataset.p)); return; }
+  if (p) { const k = F.kategorien[Number(p.dataset.k)], x = k.posten[Number(p.dataset.p)]; if (x.topf) { topfOeffnen(x.topf); return; } postenBearbeiten(Number(p.dataset.k), Number(p.dataset.p)); return; }
   const kopf = ev.target.closest('.kat-kopf');
   if (kopf) { const kat = kopf.parentElement, name = F.kategorien[Number(kat.dataset.k)].name; kat.classList.toggle('offen'); if (kat.classList.contains('offen')) finOffen.add(name); else finOffen.delete(name); }
 });
@@ -805,6 +814,14 @@ function spZeigen(p, alt) {
   $('s-erspartes').querySelectorAll('i[data-w]').forEach(i => breite(i, Number(i.dataset.w)));
 }
 
+// Aus den Finanzen heraus: Sparplan antippen öffnet den passenden Topf unter „Erspartes“.
+async function topfOeffnen(id) {
+  seiteZeigen('erspartes'); scrollTo(0, 0);
+  for (let w = 0; !P && w < 100; w++) await new Promise(r => setTimeout(r, 100));
+  const i = P ? P.toepfe.findIndex(t => t.id === id) : -1;
+  if (i < 0 || $('s-erspartes').hidden) return;
+  spOffen.add(P.toepfe[i].art); spZeigen(P, true); topfBearbeiten(i);
+}
 function topfBearbeiten(i) {
   const t = i === undefined ? null : P.toepfe[i], art = t ? t.art : 'Sparen';
   const r = (v, txt) => '<label><input type="radio" name="art" value="' + v + '"' + (art === v ? ' checked' : '') + '>' + txt + '</label>';
