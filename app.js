@@ -764,6 +764,7 @@ function topfHtml(t, i) {
   if (t.leer) info.push('Noch kein Stand eingetragen');
   else if (t.datum) info.push('Stand vom ' + datumDE(t.datum));
   if (t.rate) info.push(euro(t.rate) + ' im Monat');
+  if (t.zulage) info.push('Zulage ' + euro(t.zulage) + ' im Jahr');
   let ziel = '';
   if (t.ziel) {
     const fehlt = t.ziel - t.stand;
@@ -775,10 +776,27 @@ function topfHtml(t, i) {
     (info.length || diff ? '<div class="u">' + esc(info.join(' · ')) + diff + '</div>' : '') + ziel + '</div>', true);
 }
 
-// Ganz oben: alle Sparraten zusammen, darunter je Bereich.
+// Karte mit Wert, Entwicklung und Sparrate. Bei nur einem Topf ist die Karte selbst zum Antippen.
+function spKarte(liste, titel, gesamt, klasse, monate) {
+  if (!liste.length) return '';
+  const d = spSumme(liste.map(x => x.t)), eins = liste.length === 1 ? liste[0] : null, leer = liste.every(x => x.t.leer);
+  const zulage = liste.reduce((a, x) => a + (x.t.zulage || 0), 0);
+  return '<div class="titel-klein">' + titel + '</div>' +
+    '<div class="held ' + klasse + (eins ? ' tippbar' : '') + '"' + (eins ? ' data-i="' + eins.i + '"' : '') + '>' +
+    '<div class="held-l">' + esc(eins ? eins.t.name : gesamt) + (eins && eins.t.datum && !leer ? ' · Stand vom ' + esc(datumDE(eins.t.datum)) : '') + '</div>' +
+    '<div class="held-w' + (leer ? ' klein' : '') + '">' + (leer ? (eins ? 'eintragen' : 'Noch kein Stand') : esc(euro(d.stand))) + '</div>' +
+    '<div class="held-reihe"><div><span>Seit Vormonat</span><b>' + esc(seitVormonat(d)) + '</b></div><div><span>Sparrate im Monat</span><b>' + esc(euro(d.rate)) + '</b></div></div>' +
+    (klasse === 'vorsorge' ? '<div class="held-reihe zwei"><div><span>Staatliche Zulage im Jahr</span><b>' + (zulage ? esc(euro(zulage)) : '–') + '</b></div></div>' : '') +
+    kurveHtml(d.reihe, monate) + '</div>' +
+    (eins ? '' : liste.map(x => topfHtml(x.t, x.i)).join(''));
+}
+
+// Ganz oben: gesamtes Vermögen (ohne Altersvorsorge) und alle Sparraten zusammen, darunter je Bereich.
 function spRatenZeigen(toepfe) {
   const zeilen = SP_ALLE.map(([art, titel]) => [titel, spSumme(toepfe.filter(t => t.art === art)).rate]).filter(z => z[1]);
-  $('sp-raten').innerHTML = '<div class="raten"><div class="zeile-sb raten-kopf"><span>Sparraten im Monat</span><b>' + euro(zeilen.reduce((a, z) => a + z[1], 0)) + '</b></div>' +
+  const vermoegen = spSumme(toepfe.filter(t => t.art !== 'Altersvorsorge')).stand;
+  $('sp-raten').innerHTML = '<div class="raten"><div class="zeile-sb raten-kopf"><span>Gesamtes Vermögen</span><b>' + euro(vermoegen) + '</b></div><div class="raten-info">ohne Altersvorsorge</div>' +
+    '<div class="zeile-sb raten-kopf zwei"><span>Sparraten im Monat</span><b>' + euro(zeilen.reduce((a, z) => a + z[1], 0)) + '</b></div>' +
     (zeilen.length ? zeilen.map(z => '<div class="zeile-sb raten-z"><span>' + esc(z[0]) + '</span><span>' + euro(z[1]) + '</span></div>').join('') : '<div class="raten-z">Noch keine Sparrate eingetragen.</div>') + '</div>';
 }
 
@@ -797,21 +815,9 @@ function spZeigen(p, alt) {
     if (!liste.length) return '';
     return '<div class="titel-klein zeile-sb"><span>' + titel + '</span><span>' + euro(liste.reduce((a, x) => a + x.t.stand, 0)) + '</span></div>' + liste.map(x => topfHtml(x.t, x.i)).join('');
   }).join('') || '<div class="leer">Noch keine Töpfe.</div>';
-  // Depot getrennt: eigene Karte mit Wert, Sparrate und Verlauf. Bei nur einem Depot ist die Karte selbst zum Antippen.
-  if (depots.length) {
-    const d = spSumme(depots.map(x => x.t)), eins = depots.length === 1 ? depots[0] : null;
-    const stand = eins && eins.t.leer ? 'eintragen' : euro(d.stand);
-    $('sp-depot').innerHTML = '<div class="titel-klein">Depot</div>' +
-      '<div class="held depot' + (eins ? ' tippbar' : '') + '"' + (eins ? ' data-i="' + eins.i + '"' : '') + '>' +
-      '<div class="held-l">' + esc(eins ? eins.t.name : 'Depots gesamt') + (eins && eins.t.datum && !eins.t.leer ? ' · Stand vom ' + esc(datumDE(eins.t.datum)) : '') + '</div>' +
-      '<div class="held-w' + (eins && eins.t.leer ? ' klein' : '') + '">' + esc(stand) + '</div>' +
-      '<div class="held-reihe"><div><span>Seit Vormonat</span><b>' + esc(seitVormonat(d)) + '</b></div><div><span>Sparrate im Monat</span><b>' + esc(euro(d.rate)) + '</b></div></div>' +
-      kurveHtml(d.reihe, p.monate) + '</div>' +
-      (eins ? '' : depots.map(x => topfHtml(x.t, x.i)).join(''));
-  } else $('sp-depot').innerHTML = '';
-  // Altersvorsorge für sich: zählt weder beim Depot noch bei Rücklagen und Sparen mit.
-  const vs = vorsorge.reduce((a, x) => a + x.t.stand, 0);
-  $('sp-vorsorge').innerHTML = vorsorge.length ? '<div class="titel-klein zeile-sb"><span>Altersvorsorge</span><span>' + (vorsorge.some(x => !x.t.leer) ? euro(vs) : '') + '</span></div>' + vorsorge.map(x => topfHtml(x.t, x.i)).join('') : '';
+  // Depot und Altersvorsorge getrennt: je eine eigene Karte, keins zählt beim anderen mit.
+  $('sp-depot').innerHTML = spKarte(depots, 'Depot', 'Depots gesamt', 'depot', p.monate);
+  $('sp-vorsorge').innerHTML = spKarte(vorsorge, 'Altersvorsorge', 'Altersvorsorge gesamt', 'vorsorge', p.monate);
   $('s-erspartes').querySelectorAll('i[data-w]').forEach(i => breite(i, Number(i.dataset.w)));
 }
 
@@ -823,6 +829,7 @@ function topfBearbeiten(i) {
   h += '<label for="f-tname">Name</label><input id="f-tname" maxlength="40" autocomplete="off" value="' + esc(t ? t.name : '') + '">';
   if (!t || t.id !== 'jaehrlich') h += '<label>Art</label><div class="wahl vier">' + r('Rücklage', 'Rücklage') + r('Sparen', 'Sparen') + r('Depot', 'Depot') + r('Altersvorsorge', 'Altersvorsorge') + '</div>';
   h += '<label for="f-rate">Sparrate im Monat in € (optional)</label><input id="f-rate" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + esc(t && t.rate ? zahl(t.rate) : '') + '">';
+  h += '<div id="f-zulage-feld"' + (art === 'Altersvorsorge' ? '' : ' hidden') + '><label for="f-zulage">Staatliche Zulage im Jahr in € (zählt nicht zur Sparrate)</label><input id="f-zulage" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + esc(t && t.zulage ? zahl(t.zulage) : '') + '"></div>';
   h += '<div class="knoepfe"><button type="button" class="abbr" data-zu>Abbrechen</button><button type="submit">Speichern</button></div>';
   if (t && !t.fest) h += '<button type="button" class="loeschen" data-loeschen>Topf löschen</button>';
   blattAuf(t ? t.name : 'Neuer Topf', h, knopf => {
@@ -831,18 +838,21 @@ function topfBearbeiten(i) {
     if (!name) { toast('Bitte einen Namen eintragen.'); return; }
     if (stand && isNaN(zahlAus(stand))) { toast('Bitte beim Stand eine Zahl eintragen.'); return; }
     if (rate && isNaN(zahlAus(rate))) { toast('Bitte bei der Sparrate eine Zahl eintragen.'); return; }
-    const werte = { name, art: neueArt, stand: stand ? String(zahlAus(stand)) : '', rate: rate ? String(zahlAus(rate)) : '' };
+    const zulage = neueArt === 'Altersvorsorge' ? $('f-zulage').value.trim() : '';
+    if (zulage && isNaN(zahlAus(zulage))) { toast('Bitte bei der Zulage eine Zahl eintragen.'); return; }
+    const werte = { name, art: neueArt, stand: stand ? String(zahlAus(stand)) : '', rate: rate ? String(zahlAus(rate)) : '', zulage: zulage ? String(zahlAus(zulage)) : '' };
     const lokal = k => {
       const heute = new Date(), iso = heute.getFullYear() + '-' + String(heute.getMonth() + 1).padStart(2, '0') + '-' + String(heute.getDate()).padStart(2, '0');
       const x = t ? k.toepfe[i] : { id: 'neu', ziel: null, fest: false, datum: '', reihe: (k.monate || []).map(() => null), stand: 0, leer: true };
       const alt = x.leer ? null : x.stand;
-      x.name = name; x.art = t && t.id === 'jaehrlich' ? 'Rücklage' : neueArt; x.rate = werte.rate === '' ? 0 : Number(werte.rate);
+      x.name = name; x.art = t && t.id === 'jaehrlich' ? 'Rücklage' : neueArt; x.rate = werte.rate === '' ? 0 : Number(werte.rate); x.zulage = werte.zulage === '' ? 0 : Number(werte.zulage);
       x.leer = werte.stand === ''; x.stand = x.leer ? 0 : Number(werte.stand);
       if ((x.leer ? null : x.stand) !== alt) { x.datum = x.leer ? '' : iso; if (x.reihe && x.reihe.length) x.reihe[x.reihe.length - 1] = x.leer ? null : x.stand; }
       if (!t) k.toepfe.push(x);
     };
     spSofort(t ? Object.assign(werte, { modus: 'aendern', id: t.id }) : Object.assign(werte, { modus: 'neu' }), t ? 'Gespeichert' : '„' + name + '“ angelegt', lokal);
   });
+  $('blatt-form').querySelectorAll('input[name=art]').forEach(x => x.addEventListener('change', () => { $('f-zulage-feld').hidden = x.value !== 'Altersvorsorge'; }));
   if (!t) setTimeout(() => $('f-tname').focus(), 250);
   const l = $('blatt-form').querySelector('[data-loeschen]');
   if (l) l.addEventListener('click', () => { if (confirm('„' + t.name + '“ löschen? Du kannst es danach kurz rückgängig machen.')) topfLoeschen(i); });

@@ -455,3 +455,10 @@ header p.unterzeile{display:flex;align-items:center;gap:7px}
 .raten-z{font-size:15px;color:var(--leise);padding-top:9px}
 .raten-kopf + .raten-z{margin-top:12px;border-top:.5px solid var(--linie)}
 #blatt .wahl.vier{display:grid;grid-template-columns:1fr 1fr;border-radius:22px}
+
+.raten-info{font-size:13px;color:var(--leise);margin-top:2px}
+.raten-kopf.zwei{margin-top:14px;padding-top:14px;border-top:.5px solid var(--linie)}
+.held-reihe.zwei{margin-top:10px}
+.held.vorsorge{background:linear-gradient(160deg,#9a6bff 0%,#7445e0 52%,#5830b4 100%)}
+.held.vorsorge .held-l,.held.vorsorge .held-reihe span{color:rgba(255,255,255,.85)}
+@media (prefers-color-scheme:dark){.held.vorsorge{background:linear-gradient(160deg,#6f42d6 0%,#5631ab 55%,#3d2180 100%)}}
