@@ -438,3 +438,25 @@ header p.unterzeile{display:flex;align-items:center;gap:7px}
 .kat-inhalt .kurve-achse{color:var(--leise);padding-bottom:8px;border-bottom:.5px solid var(--linie)}
 /* Rote Löschen-Fläche minimal kleiner, damit im Ruhezustand kein roter Rand durchscheint */
 .wisch-rot{inset:1px}
+
+
+/* Stunden-Übersicht */
+#ueb-karte .weiter{display:none;width:16px;height:16px;color:var(--leise);align-self:center}
+#ueb-karte.tippbar{cursor:pointer}
+#ueb-karte.tippbar .weiter{display:block}
+.blatt-liste .tipp{cursor:pointer}
+.blatt-liste .tipp svg{width:16px;height:16px;flex:none;color:var(--leise)}
+.blatt-liste .tipp .mitte-text{flex:1;min-width:0}
+.blatt-liste .neu{color:var(--gruen-text);font-weight:600}
+.blatt-liste .plus{color:var(--gruen-text)}
+.blatt-liste .minus{color:var(--rot)}
+.blatt-liste .ungenutzt{color:var(--leise)}
+.blatt-liste .ungenutzt b{font-weight:500}
+.blatt-liste .gesamt{font-weight:700}
+.blatt-liste label.feld{margin:0;color:var(--text);font-size:15px;padding:7px 0}
+#blatt .blatt-liste .feld input{width:132px;flex:none;text-align:right;font-weight:700;background-color:var(--feld);padding:9px 12px}
+.st-text{font-size:13px;color:var(--leise);margin:8px 4px 0;line-height:1.4}
+#blatt .titel-klein{margin:22px 4px 8px}
+#blatt > form > button.abbr{margin-top:16px}
+/* Bei offenem Fenster erscheint die Meldung oben, damit sie keine Knöpfe verdeckt */
+#blatt:not([hidden]) ~ #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 14px)}

@@ -135,7 +135,7 @@ function dienstInfo(x, jahr) {
   const t = String(x.datum).match(/(\d\d)\.(\d\d)\./);
   const ende = t ? new Date(jahr, Number(t[2]) - 1, Number(t[1])) : null;
   const m = String(x.text).match(/^(.*?)\s*\((\d\d)\.(\d\d)\.\s*(\d\d:\d\d)\s*bis\s*(\d\d)\.(\d\d)\.\s*(\d\d:\d\d)\)\s*$/);
-  let titel = String(x.text) || 'Dienst', zeit = '', beginn = ende;
+  let titel = String(x.text) || 'Zusätzlicher Tag', zeit = '', beginn = ende;
   if (m) {
     titel = m[1] || 'Dienst';
     const monat = Number(m[3]), j = ende && monat > ende.getMonth() + 1 ? jahr - 1 : jahr;
@@ -189,7 +189,7 @@ function zeigen(d, alt) {
   wert($('konto'), d.konto);
   const pm = String(d.plusMinus || ''), pmn = zahlAus(pm);
   $('pm').textContent = pm; $('pm').className = 'pille' + (isNaN(pmn) ? '' : pmn < 0 ? ' minus' : ' plus');
-  wert($('ueb'), d.ueberstunden);
+  wert($('ueb'), d.ueberstunden); $('ueb-karte').classList.toggle('tippbar', !!d.stunden);
 
   const az = zahlAus(d.arbeitszeit), soll = zahlAus(d.soll);
   wert($('az'), d.arbeitszeit); $('soll').textContent = 'Soll ' + d.soll;
@@ -222,6 +222,7 @@ function zeigen(d, alt) {
     '<div class="mitte-text"><div class="t"><b>' + esc(n.info.titel) + '</b></div><div class="u">' + esc(n.info.zeit || n.x.datum) + '</div></div><svg><use href="#i-pfeil"/></svg></div>' : '';
 
   aufgabenZeigen(d);
+  stundenAuffrischen();
   const h = (d.hinweise || []).slice(0, 5);
   // Hinweise zum Aufklappen, damit sie die Übersicht nicht dauerhaft füllen. Offen bleibt, was offen war.
   const warOffen = !!document.querySelector('#hinweise details[open]');
@@ -250,28 +251,136 @@ $('aufgaben').addEventListener('click', ev => {
   const weg = kennungen => d => { d.offen = (d.offen || []).filter(x => !kennungen.includes(x.kennung)); };
   if (b.dataset.passt !== undefined) { const k = o[Number(b.dataset.passt)].kennung; sofort('dienst', 'bestaetigen', { kennungen: [k] }, 'Bestätigt', weg([k])); }
   else if (b.dataset.allepasst !== undefined) { const ks = o.map(x => x.kennung); sofort('dienst', 'bestaetigen', { kennungen: ks }, ks.length + ' Dienste bestätigt', weg(ks)); }
-  else if (b.dataset.bearbeiten !== undefined) offenBearbeiten(o[Number(b.dataset.bearbeiten)], weg);
+  else if (b.dataset.bearbeiten !== undefined) offenBearbeiten(o[Number(b.dataset.bearbeiten)]);
   else if (b.dataset.abschliessen !== undefined) abschlussOeffnen(D.abschluss);
 });
-function offenBearbeiten(x, weg) {
-  const w = (v, t) => '<label><input type="radio" name="ein" value="' + v + '"' + (!v ? ' checked' : '') + '>' + t + '</label>';
-  blattAuf(dienstTitel(x.text) + ' · ' + x.datum,
-    '<div class="hinweis-fest">' + esc(x.text) + ' · Pause ' + esc(x.pause === '' || x.pause === undefined ? '0' : zahl(x.pause)) + ' Std.' + '</div>' +
-    '<label for="o-plus">Plus- oder Minusstunden</label><input id="o-plus" inputmode="decimal" name="plus" autocomplete="off" placeholder="z. B. 1,5 oder -2">' +
-    '<div class="schnell"><button type="button" data-plus="-1">−1</button><button type="button" data-plus="-0.5">−0,5</button><button type="button" data-plus="0.5">+0,5</button><button type="button" data-plus="1">+1</button></div>' +
+function offenWeg(d, kennung) { if (kennung) d.offen = (d.offen || []).filter(x => x.kennung !== kennung); }
+function offenBearbeiten(x) { dienstBearbeiten(x, false); }
+function dienstFinden(d, x) { return (d.dienste || []).find(z => x.kennung ? z.kennung === x.kennung : !z.kennung && z.text === x.text && (z.tag || '') === (x.tag || '')); }
+// Plusstunden, Einspringen und Notiz zu einem Dienst. Aus der Stunden-Übersicht geöffnet, geht es danach dorthin zurück.
+function dienstBearbeiten(x, ausStunden) {
+  const ein = x.ein && x.ein !== 'Nein' ? x.ein : '', hat = x.plus !== '' && x.plus !== undefined;
+  const w = (v, t) => '<label><input type="radio" name="ein" value="' + v + '"' + (ein === v ? ' checked' : '') + '>' + t + '</label>';
+  const senden = (plus, notiz, einNeu, text) => {
+    sofort('dienst', 'speichern', { kennung: x.kennung, text: x.text, tag: x.tag || '', plus, notiz, ein: einNeu }, text, d => {
+      offenWeg(d, x.kennung);
+      const y = dienstFinden(d, x);
+      if (!y) return;
+      y.plus = plus === '' ? '' : zahlAus(plus); y.notiz = notiz; y.ein = einNeu;
+      if (!x.kennung && plus === '' && !notiz && !einNeu && (y.pause === '' || y.pause === undefined)) d.dienste.splice(d.dienste.indexOf(y), 1);
+      stundenRechnen(d);
+    });
+    if (ausStunden) stundenOeffnen();
+  };
+  blattAuf((dienstTitel(x.text) || 'Zusätzlicher Tag') + ' · ' + x.datum,
+    '<div class="hinweis-fest">' + (x.text ? esc(x.text) + ' · ' : '') + 'Pause ' + esc(x.pause === '' || x.pause === undefined ? '0' : zahl(x.pause)) + ' Std.' + '</div>' +
+    '<label for="o-plus">Plus- oder Minusstunden</label><input id="o-plus" inputmode="decimal" name="plus" autocomplete="off" placeholder="z. B. 1,5 oder -2" value="' + esc(zahl(x.plus)) + '">' + SCHNELL +
     '<label>Eingesprungen</label><div class="wahl">' + w('', 'Nein') + w('Werktag', 'Werktag') + w('Wochenende/Feiertag', 'Wochenende') + '</div>' +
-    '<label for="o-notiz">Notiz</label><input id="o-notiz" name="notiz" maxlength="200" autocomplete="off">' +
-    '<div class="knoepfe"><button type="button" class="abbr" data-zu>Abbrechen</button><button type="submit">Speichern</button></div>',
-    () => {
-      const f = $('blatt-form'), plus = f.plus.value.trim(), notiz = f.notiz.value, ein = f.ein.value;
+    '<label for="o-notiz">Notiz</label><input id="o-notiz" name="notiz" maxlength="200" autocomplete="off" value="' + esc(x.notiz || '') + '">' +
+    '<div class="knoepfe"><button type="button" class="abbr" ' + (ausStunden ? 'data-stunden>Zurück' : 'data-zu>Abbrechen') + '</button><button type="submit">Speichern</button></div>' +
+    (ausStunden && hat ? '<button type="button" class="loeschen" data-leeren>Stunden entfernen</button>' : ''),
+    knopf => {
+      const f = $('blatt-form'), plus = f.plus.value.trim();
       if (plus && isNaN(zahlAus(plus))) { toast('Bitte bei den Stunden eine Zahl eintragen.'); return; }
-      sofort('dienst', 'speichern', { kennung: x.kennung, text: x.text, plus, notiz, ein }, 'Gespeichert', d => {
-        weg([x.kennung])(d);
-        const y = (d.dienste || []).find(z => z.kennung === x.kennung);
-        if (y) { y.plus = plus === '' ? '' : zahlAus(plus); y.notiz = notiz; y.ein = ein; }
+      if (plus && Math.abs(zahlAus(plus)) > 24) { toast('Bitte höchstens 24 Stunden eintragen.'); return; }
+      senden(plus, f.notiz.value, f.ein.value, 'Gespeichert');
+    });
+  const l = $('blatt-form').querySelector('[data-leeren]');
+  // Bei einem Dienst bleibt die Notiz stehen, ein zusätzlicher Tag verschwindet ganz.
+  if (l) l.addEventListener('click', () => senden('', x.kennung ? x.notiz || '' : '', x.kennung ? ein : '', 'Stunden entfernt'));
+}
+
+// ----- Stunden-Übersicht (Tippen auf „Überstunden“) -----
+const SCHNELL = '<div class="schnell"><button type="button" data-plus="-1">−1</button><button type="button" data-plus="-0.5">−0,5</button><button type="button" data-plus="0.5">+0,5</button><button type="button" data-plus="1">+1</button></div>';
+function rund2(n) { return Math.round(n * 100) / 100; }
+function stdVz(n) { const r = rund2(n); return (r > 0 ? '+' : r < 0 ? '−' : '') + std(Math.abs(r)); }
+// Alles, was sich aus Ist, Soll, Übertrag und den eigenen Einträgen ergibt. Gleiche Rechnung wie im Gehaltsrechner.
+function stundenWerte(d) {
+  const s = d.stunden, liste = d.dienste || [], n = x => Number(x) || 0;
+  const plus = rund2(liste.reduce((a, x) => a + n(x.plus), 0)), pausen = rund2(liste.reduce((a, x) => a + n(x.pause), 0));
+  const ist = s.zettel !== '' ? s.zettel : n(s.kalender), ohne = rund2(s.vortrag + ist - s.soll);
+  return { plus, pausen, ist, diff: rund2(ist - s.soll), ohne, konto: s.fest !== '' ? s.fest : rund2(ohne + plus + pausen) };
+}
+function stundenRechnen(d) {
+  if (!d.stunden || (d.stunden.zettel === '' && d.stunden.kalender === '')) return;
+  const w = stundenWerte(d), extra = w.plus + w.pausen, pm = rund2(w.diff + extra);
+  d.ueberstunden = std(extra); d.arbeitszeit = std(w.ist + extra); d.konto = std(w.konto); d.plusMinus = (pm >= 0 ? '+' : '') + std(pm);
+}
+let stundenOffen = false;
+function stundenOeffnen() {
+  const d = D, s = d && d.stunden;
+  if (!s) { toast('Bitte einmal oben rechts abgleichen.'); return; }
+  const w = stundenWerte(d), name = String(d.monat).split(' ')[0], z = (l, v, k) => '<div class="r' + (k ? ' ' + k : '') + '"><span>' + esc(l) + '</span><b>' + esc(v) + '</b></div>';
+  const liste = (d.dienste || []).map((x, i) => ({ x, i })).filter(e => e.x.plus !== '' && e.x.plus !== undefined).sort((a, b) => String(a.x.tag).localeCompare(String(b.x.tag)));
+  blattAuf('Stunden im ' + name,
+    '<div class="liste-k blatt-liste">' + z('Ist laut Kalender', s.kalender === '' ? '–' : std(s.kalender), s.zettel !== '' ? 'ungenutzt' : '') +
+      '<label class="r feld" for="st-ist"><span>Ist laut Stundenzettel</span><input id="st-ist" name="ist" data-ruhig inputmode="decimal" autocomplete="off" placeholder="eintragen" value="' + esc(s.zettel === '' ? '' : s.zettel.toFixed(2).replace('.', ',')) + '"' + (s.zu ? ' readonly' : '') + '></label></div>' +
+    '<p class="st-text">' + (s.zettel !== '' ? 'Es zählt der Stundenzettel. Feld leeren, dann zählt wieder der Kalender.' : 'Es zählt der Kalender. Trägst du die Stunden vom Zettel ein, zählen sie stattdessen.') + '</p>' +
+    '<button type="submit" id="st-sichern" hidden>Speichern</button>' +
+    '<div class="titel-klein zeile-sb"><span>Deine Einträge</span><span>' + esc(stdVz(w.plus)) + '</span></div>' +
+    '<div class="liste-k blatt-liste">' + liste.map(e => '<div class="r tipp" role="button" tabindex="0" data-eintrag="' + e.i + '"><div class="mitte-text"><div>' + esc(e.x.datum + ' ' + (e.x.text ? dienstTitel(e.x.text) : 'Zusätzlicher Tag')) + '</div>' +
+      (e.x.notiz ? '<div class="m">' + esc(e.x.notiz) + '</div>' : '') + '</div><b class="' + (Number(e.x.plus) < 0 ? 'minus' : 'plus') + '">' + esc(stdVz(Number(e.x.plus))) + '</b><svg><use href="#i-pfeil"/></svg></div>').join('') +
+      (s.zu ? '' : '<div class="r tipp neu" role="button" tabindex="0" data-neu>+ Stunden eintragen</div>') + '</div>' +
+    '<div class="titel-klein">Stundenkonto</div>' +
+    '<div class="liste-k blatt-liste">' + (s.fest !== '' ? z('Laut Zettel fest eingetragen', std(s.fest), 'gesamt') :
+      z('Übertrag Vormonat', std(s.vortrag)) + z('Ist minus Soll (' + std(s.soll) + ')', stdVz(w.diff)) + z('Ohne deine Einträge', std(w.ohne), 'gesamt') +
+      z('Deine Einträge', stdVz(w.plus)) + z('Pausen', stdVz(w.pausen)) + z('Ende ' + name, std(w.konto), 'gesamt')) + '</div>' +
+    '<button type="button" class="abbr" data-zu>Fertig</button>',
+    zettelSpeichern);
+  stundenOffen = true;
+}
+// Kommt eine neue Antwort von der Tabelle, frischt sich die offene Übersicht auf, außer man tippt gerade.
+function stundenAuffrischen() {
+  if (!stundenOffen || $('blatt').hidden) return;
+  const f = $('st-ist'); if (!f || f.value !== f.defaultValue || document.activeElement === f) return;
+  const y = $('blatt').scrollTop; stundenOeffnen(); $('blatt').scrollTop = y;
+}
+function zettelSpeichern() {
+  const t = $('st-ist').value.trim(), n = zahlAus(t);
+  if ($('st-ist').value === $('st-ist').defaultValue) { $('st-ist').blur(); return; }
+  if (t && !(n > 0 && n <= 400)) { toast('Bitte die Ist-Stunden als Zahl eintragen, z. B. 144,80.'); return; }
+  sofort('dienst', 'zettel', { ist: t === '' ? '' : String(n) }, t ? 'Stundenzettel gespeichert' : 'Es zählt wieder der Kalender', d => { d.stunden.zettel = t === '' ? '' : n; stundenRechnen(d); });
+  stundenOeffnen();
+}
+// Erst den Dienst wählen, an dem die Stunden dazukommen, oder einen anderen Tag.
+function stundenNeu() {
+  const frei = (D.dienste || []).map((x, i) => ({ x, i })).filter(e => e.x.plus === '' || e.x.plus === undefined);
+  blattAuf('Stunden eintragen',
+    '<div class="liste-k blatt-liste">' + frei.map(e => '<div class="r tipp" role="button" tabindex="0" data-eintrag="' + e.i + '"><div class="mitte-text"><div>' + esc(e.x.datum + ' ' + dienstTitel(e.x.text)) + '</div></div><svg><use href="#i-pfeil"/></svg></div>').join('') +
+    '<div class="r tipp neu" role="button" tabindex="0" data-anderer>Anderer Tag</div></div><button type="button" class="abbr" data-stunden>Zurück</button>', null);
+}
+function andererTag() {
+  const h = new Date(), iso = t => h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(t).padStart(2, '0');
+  blattAuf('Anderer Tag',
+    '<label for="x-tag">Datum</label><input id="x-tag" name="tag" type="date" required min="' + iso(1) + '" max="' + iso(new Date(h.getFullYear(), h.getMonth() + 1, 0).getDate()) + '" value="' + iso(h.getDate()) + '">' +
+    '<label for="x-text">Bezeichnung</label><input id="x-text" name="text" data-ruhig maxlength="80" autocomplete="off" placeholder="z. B. Team">' +
+    '<label for="x-plus">Plus- oder Minusstunden</label><input id="x-plus" name="plus" inputmode="decimal" autocomplete="off" placeholder="z. B. 1,5 oder -2">' + SCHNELL +
+    '<label for="x-notiz">Notiz</label><input id="x-notiz" name="notiz" data-ruhig maxlength="200" autocomplete="off">' +
+    '<div class="knoepfe"><button type="button" class="abbr" data-stunden>Zurück</button><button type="submit">Speichern</button></div>',
+    () => {
+      const f = $('blatt-form'), n = zahlAus(f.plus.value), tag = f.tag.value, text = f.text.value.trim() || 'Zusätzlicher Tag', notiz = f.notiz.value;
+      if (!n || Math.abs(n) > 24) { toast('Bitte Stunden zwischen −24 und 24 eintragen.'); return; }
+      const t = tag.split('-').map(Number), dt = new Date(t[0], t[1] - 1, t[2]);
+      sofort('dienst', 'extra', { tag, text, plus: String(n), notiz }, 'Gespeichert', d => {
+        d.dienste.push({ kennung: '', text, tag, datum: WT[dt.getDay()] + '. ' + tag.slice(8) + '.' + tag.slice(5, 7) + '.', plus: n, pause: '', notiz, ein: '' }); stundenRechnen(d);
       });
+      stundenOeffnen();
     });
 }
+$('ueb-karte').addEventListener('click', stundenOeffnen);
+$('blatt-form').addEventListener('click', ev => {
+  const e = ev.target.closest('[data-eintrag],[data-neu],[data-anderer],[data-stunden]');
+  if (!e) return;
+  if (e.dataset.eintrag !== undefined) dienstBearbeiten(D.dienste[Number(e.dataset.eintrag)], true);
+  else if (e.dataset.neu !== undefined) stundenNeu();
+  else if (e.dataset.anderer !== undefined) andererTag();
+  else stundenOeffnen();
+  $('blatt').scrollTop = 0;
+});
+// Zeilen und Karte lassen sich auch mit der Tastatur öffnen.
+document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('[role=button]')) { ev.preventDefault(); ev.target.click(); } });
+$('blatt-form').addEventListener('input', ev => { if (ev.target.id === 'st-ist') $('st-sichern').hidden = ev.target.value === ev.target.defaultValue; });
+
 function abschlussOeffnen(a) {
   if (!a) return;
   const zeile = (l, w) => '<div class="r"><span>' + esc(l) + '</span><b>' + esc(w) + '</b></div>';
@@ -390,8 +499,9 @@ $('dienste').addEventListener('submit', ev => {
   const plus = f.plus.value.trim(), notiz = f.notiz.value, ein = f.ein.value;
   if (plus && isNaN(zahlAus(plus))) { toast('Bitte bei den Stunden eine Zahl eintragen.'); return; }
   f.parentElement.classList.remove('offen');
-  sofort('dienst', 'speichern', { kennung: x.kennung, text: x.text, plus, notiz, ein }, 'Gespeichert', d => {
+  sofort('dienst', 'speichern', { kennung: x.kennung, text: x.text, tag: x.tag || '', plus, notiz, ein }, 'Gespeichert', d => {
     const y = d.dienste[i]; y.plus = plus === '' ? '' : zahlAus(plus); y.notiz = notiz; y.ein = ein;
+    offenWeg(d, x.kennung); stundenRechnen(d);
   });
 });
 
@@ -597,11 +707,12 @@ function finZeigen(f, alt) {
 // ----- Bearbeiten-Blatt -----
 let blattSenden = null;
 function blattAuf(titel, html, senden) {
+  stundenOffen = false;
   $('blatt-titel').textContent = titel; $('blatt-form').innerHTML = html; blattSenden = senden;
   $('blatt').hidden = false; $('blatt-hg').hidden = false;
-  const erstes = $('blatt-form').querySelector('input:not([type=radio]):not([readonly])'); if (erstes && !erstes.value) setTimeout(() => erstes.focus(), 250);
+  const erstes = $('blatt-form').querySelector('input:not([type=radio]):not([readonly]):not([data-ruhig])'); if (erstes && !erstes.value) setTimeout(() => erstes.focus(), 250);
 }
-function blattZu() { $('blatt').hidden = true; $('blatt-hg').hidden = true; blattSenden = null; }
+function blattZu() { $('blatt').hidden = true; $('blatt-hg').hidden = true; blattSenden = null; stundenOffen = false; }
 
 function postenForm(k, p) {
   const neu = !p; p = p || { name: '', betrag: '', rhythmus: 'monatlich', extra: '', konto: '', ab: '' };
