@@ -226,24 +226,11 @@ button.zweit{margin:4px 0 0;background:var(--karte);box-shadow:var(--schatten);c
 .posten.bald .m{color:var(--gelb-text);font-weight:600}
 
 /* Erspartes */
-.topf{background:var(--karte);border-radius:var(--r);padding:14px;margin-bottom:10px;box-shadow:var(--schatten);cursor:pointer}
-.topf .t{font-weight:600;font-size:15px}
-.topf .betrag{font-weight:700;font-size:17px;white-space:nowrap}
-.topf.ohne .betrag{font-weight:600;font-size:14px;color:var(--gruen-text)}
-.topf .u{font-size:12px;color:var(--leise);margin-top:3px}
-.topf .u.ok{color:var(--gruen-text);font-weight:600}
-.topf .plus{color:var(--gruen-text);font-weight:600}
-.topf .minus{color:var(--rot);font-weight:600}
-.topf .balken{margin-top:10px;height:6px}
 .titel-klein.zeile-sb span:last-child{text-transform:none;letter-spacing:0}
 .kurve{display:block;width:100%;height:56px;margin-top:14px;position:relative;z-index:1;fill:none}
 .kurve .linie{fill:none;stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
 .kurve .flaeche{fill:rgba(255,255,255,.13);stroke:none}
 .kurve-achse{display:flex;justify-content:space-between;font-size:11px;color:rgba(255,255,255,.75);margin-top:4px;position:relative;z-index:1}
-.held.depot{background:linear-gradient(135deg,#2d4f78 0%,#243f61 55%,#1c324d 100%);box-shadow:0 8px 24px rgba(36,63,97,.25)}
-.held.depot .held-l,.held.depot .held-reihe span{color:#cddcf0}
-.held.tippbar{cursor:pointer}
-.held-w.klein{font-size:24px;margin:8px 0 14px}
 #blatt{overscroll-behavior:contain;touch-action:pan-y}
 #blatt .griff{width:44px;height:5px;margin-top:2px;margin-bottom:14px}
 #blatt input.gross{font-size:28px;font-weight:700;padding:12px 14px;letter-spacing:-.01em}
@@ -258,8 +245,6 @@ button.zweit{margin:4px 0 0;background:var(--karte);box-shadow:var(--schatten);c
 .wisch-vorn{position:relative;transition:transform .22s ease}
 .wisch.zieht .wisch-vorn,.wisch.zieht .wisch-knopf{transition:none}
 .kat-inhalt .wisch .posten{background:var(--karte);border-bottom:1px solid var(--linie)}
-.wisch.karte{border-radius:var(--r);margin-bottom:10px;box-shadow:var(--schatten)}
-.wisch.karte .topf{margin-bottom:0;box-shadow:none;border-radius:0}
 .wisch.weg{margin-bottom:0}
 .kat-inhalt .wisch{margin:0 -14px}
 .kat-inhalt .wisch .posten{padding-left:14px;padding-right:14px}
@@ -309,7 +294,7 @@ nav button svg{width:24px;height:24px}
 nav button.aktiv{background:var(--feld);color:var(--gruen-text)}
 
 /* Karten */
-.k,.kat,.topf,.d,.liste-k,.wisch.karte{border-radius:var(--r);box-shadow:none}
+.k,.kat,.d,.liste-k{border-radius:var(--r);box-shadow:none}
 .k{padding:18px}
 .l{font-size:15px;font-weight:600;color:var(--leise)}
 .w{font-size:28px;font-weight:700}
@@ -330,11 +315,8 @@ nav button.aktiv{background:var(--feld);color:var(--gruen-text)}
 .held-w{font-size:42px;font-weight:700;letter-spacing:-.02em}
 .held-reihe div{background:rgba(255,255,255,.16);border:.5px solid rgba(255,255,255,.22);border-radius:18px;padding:9px 12px;
   -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-.held.depot{background:linear-gradient(160deg,#3a8cff 0%,#1f6fe0 52%,#1858b8 100%);box-shadow:none}
-.held.depot .held-l,.held.depot .held-reihe span{color:rgba(255,255,255,.85)}
 @media (prefers-color-scheme:dark){
   .held{background:linear-gradient(160deg,#1f8a43 0%,#176b34 55%,#105228 100%)}
-  .held.depot{background:linear-gradient(160deg,#2369d1 0%,#1a52a8 55%,#123d80 100%)}
 }
 
 /* Balken, Pillen */
@@ -377,9 +359,6 @@ button.zweit{background:var(--karte);box-shadow:none;margin-top:6px}
 .liste-k .r{font-size:15px;border-bottom:.5px solid var(--linie);padding:13px 0}
 
 /* Erspartes */
-.topf{padding:16px}
-.topf .t,.topf .betrag{font-size:17px}
-.topf .u{font-size:13px}
 
 /* Schwebendes Blatt */
 #blatt-hg{background:rgba(0,0,0,.28);animation:einblenden .25s ease}
@@ -409,9 +388,6 @@ button.zweit{background:var(--karte);box-shadow:none;margin-top:6px}
 .wisch-knopf{min-height:0}
 .kat-inhalt .wisch{margin:0 -16px}
 .kat-inhalt .wisch .posten{padding-left:16px;padding-right:16px;border-bottom:.5px solid var(--linie)}
-.wisch.karte{margin-bottom:12px}
-.topf,.d,.kat{margin-bottom:12px}
-.wisch.karte .topf{margin-bottom:0}
 
 /* Statuspunkt im Kopf */
 header p.unterzeile{display:flex;align-items:center;gap:7px}
@@ -448,17 +424,17 @@ header p.unterzeile{display:flex;align-items:center;gap:7px}
 .hinw-gruppe summary svg{width:16px;height:16px;margin-left:auto;color:var(--leise);transition:transform .2s}
 .hinw-gruppe[open] summary svg{transform:rotate(90deg)}
 
-/* Übersicht aller Sparraten */
-.raten{background:var(--karte);border-radius:var(--r);padding:16px;margin-bottom:14px}
-.raten-kopf{font-size:17px;font-weight:600}
-.raten-kopf b{font-size:22px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
-.raten-z{font-size:15px;color:var(--leise);padding-top:9px}
-.raten-kopf + .raten-z{margin-top:12px;border-top:.5px solid var(--linie)}
 #blatt .wahl.vier{display:grid;grid-template-columns:1fr 1fr;border-radius:22px}
 
-.raten-info{font-size:13px;color:var(--leise);margin-top:2px}
-.raten-kopf.zwei{margin-top:14px;padding-top:14px;border-top:.5px solid var(--linie)}
-.held-reihe.zwei{margin-top:10px}
-.held.vorsorge{background:linear-gradient(160deg,#9a6bff 0%,#7445e0 52%,#5830b4 100%)}
-.held.vorsorge .held-l,.held.vorsorge .held-reihe span{color:rgba(255,255,255,.85)}
-@media (prefers-color-scheme:dark){.held.vorsorge{background:linear-gradient(160deg,#6f42d6 0%,#5631ab 55%,#3d2180 100%)}}
+/* Erspartes: gleiche Karten und Zeilen wie bei den Finanzen */
+#sp-held{margin-bottom:16px}
+.posten.topf .zeile-sb{align-items:baseline}
+.posten.topf .b.ohne{color:var(--gruen-text)}
+.posten.topf .balken{margin:8px 0 6px}
+.kat .plus,.posten .plus{color:var(--gruen-text);font-weight:600;white-space:nowrap}
+.kat .minus,.posten .minus{color:var(--rot);font-weight:600;white-space:nowrap}
+.kat-inhalt .kurve .linie{stroke:var(--gruen)}
+.kat-inhalt .kurve .flaeche{fill:var(--gruen);opacity:.12}
+.kat-inhalt .kurve-achse{color:var(--leise);padding-bottom:8px;border-bottom:.5px solid var(--linie)}
+/* Rote Löschen-Fläche minimal kleiner, damit im Ruhezustand kein roter Rand durchscheint */
+.wisch-rot{inset:1px}
