@@ -447,3 +447,11 @@ header p.unterzeile{display:flex;align-items:center;gap:7px}
 .hinw-gruppe .anzahl{font-size:13px;font-weight:600;min-width:22px;height:22px;line-height:22px;text-align:center;border-radius:11px;background:var(--gelb-hell);color:var(--gelb-text);padding:0 6px}
 .hinw-gruppe summary svg{width:16px;height:16px;margin-left:auto;color:var(--leise);transition:transform .2s}
 .hinw-gruppe[open] summary svg{transform:rotate(90deg)}
+
+/* Übersicht aller Sparraten */
+.raten{background:var(--karte);border-radius:var(--r);padding:16px;margin-bottom:14px}
+.raten-kopf{font-size:17px;font-weight:600}
+.raten-kopf b{font-size:22px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+.raten-z{font-size:15px;color:var(--leise);padding-top:9px}
+.raten-kopf + .raten-z{margin-top:12px;border-top:.5px solid var(--linie)}
+#blatt .wahl.vier{display:grid;grid-template-columns:1fr 1fr;border-radius:22px}

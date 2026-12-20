@@ -726,7 +726,7 @@ $('blatt-form').addEventListener('submit', ev => { ev.preventDefault(); if (blat
 
 // ---------- Erspartes ----------
 let P = null, spLaeuft = false;
-const SP_GRUPPEN = [['Rücklage', 'Rücklagen'], ['Sparen', 'Sparen']];
+const SP_GRUPPEN = [['Rücklage', 'Rücklagen'], ['Sparen', 'Sparen']], SP_ALLE = [['Rücklage', 'Rücklagen'], ['Sparen', 'Sparen'], ['Depot', 'Depot'], ['Altersvorsorge', 'Altersvorsorge']];
 function spMerken(p) { try { localStorage.setItem(SPEICHER + '.spar', JSON.stringify(p)); } catch (e) {} }
 function spOeffnen() {
   if (!P) { try { const alt = JSON.parse(localStorage.getItem(SPEICHER + '.spar')); if (alt) spZeigen(alt, true); } catch (e) {} }
@@ -775,10 +775,18 @@ function topfHtml(t, i) {
     (info.length || diff ? '<div class="u">' + esc(info.join(' · ')) + diff + '</div>' : '') + ziel + '</div>', true);
 }
 
+// Ganz oben: alle Sparraten zusammen, darunter je Bereich.
+function spRatenZeigen(toepfe) {
+  const zeilen = SP_ALLE.map(([art, titel]) => [titel, spSumme(toepfe.filter(t => t.art === art)).rate]).filter(z => z[1]);
+  $('sp-raten').innerHTML = '<div class="raten"><div class="zeile-sb raten-kopf"><span>Sparraten im Monat</span><b>' + euro(zeilen.reduce((a, z) => a + z[1], 0)) + '</b></div>' +
+    (zeilen.length ? zeilen.map(z => '<div class="zeile-sb raten-z"><span>' + esc(z[0]) + '</span><span>' + euro(z[1]) + '</span></div>').join('') : '<div class="raten-z">Noch keine Sparrate eingetragen.</div>') + '</div>';
+}
+
 function spZeigen(p, alt) {
   P = p;
   $('sp-status').innerHTML = ''; punkt(alt ? 'laedt' : 'ok');
-  const alle = p.toepfe.map((t, i) => ({ t, i })), sparen = alle.filter(x => x.t.art !== 'Depot'), depots = alle.filter(x => x.t.art === 'Depot');
+  const alle = p.toepfe.map((t, i) => ({ t, i })), sparen = alle.filter(x => x.t.art === 'Rücklage' || x.t.art === 'Sparen'), depots = alle.filter(x => x.t.art === 'Depot'), vorsorge = alle.filter(x => x.t.art === 'Altersvorsorge');
+  spRatenZeigen(p.toepfe);
   const g = spSumme(sparen.map(x => x.t));
   $('sp-gesamt').textContent = euro(g.stand);
   $('sp-diff').textContent = seitVormonat(g);
@@ -801,6 +809,9 @@ function spZeigen(p, alt) {
       kurveHtml(d.reihe, p.monate) + '</div>' +
       (eins ? '' : depots.map(x => topfHtml(x.t, x.i)).join(''));
   } else $('sp-depot').innerHTML = '';
+  // Altersvorsorge für sich: zählt weder beim Depot noch bei Rücklagen und Sparen mit.
+  const vs = vorsorge.reduce((a, x) => a + x.t.stand, 0);
+  $('sp-vorsorge').innerHTML = vorsorge.length ? '<div class="titel-klein zeile-sb"><span>Altersvorsorge</span><span>' + (vorsorge.some(x => !x.t.leer) ? euro(vs) : '') + '</span></div>' + vorsorge.map(x => topfHtml(x.t, x.i)).join('') : '';
   $('s-erspartes').querySelectorAll('i[data-w]').forEach(i => breite(i, Number(i.dataset.w)));
 }
 
@@ -810,7 +821,7 @@ function topfBearbeiten(i) {
   let h = '<label for="f-stand">Aktueller Stand in €</label><input id="f-stand" class="gross" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + esc(t && !t.leer ? zahl(t.stand) : '') + '">';
   if (t && t.ziel) h += '<div class="hinweis-fest">Ziel ' + euro(t.ziel) + ', wird automatisch berechnet' + (t.id === 'jaehrlich' ? ' aus deinen jährlichen Kosten (so viel sollte heute da sein).' : ' (3 Monate deiner festen Ausgaben).') + '</div>';
   h += '<label for="f-tname">Name</label><input id="f-tname" maxlength="40" autocomplete="off" value="' + esc(t ? t.name : '') + '">';
-  if (!t || t.id !== 'jaehrlich') h += '<label>Art</label><div class="wahl">' + r('Rücklage', 'Rücklage') + r('Depot', 'Depot') + r('Sparen', 'Sparen') + '</div>';
+  if (!t || t.id !== 'jaehrlich') h += '<label>Art</label><div class="wahl vier">' + r('Rücklage', 'Rücklage') + r('Sparen', 'Sparen') + r('Depot', 'Depot') + r('Altersvorsorge', 'Altersvorsorge') + '</div>';
   h += '<label for="f-rate">Sparrate im Monat in € (optional)</label><input id="f-rate" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + esc(t && t.rate ? zahl(t.rate) : '') + '">';
   h += '<div class="knoepfe"><button type="button" class="abbr" data-zu>Abbrechen</button><button type="submit">Speichern</button></div>';
   if (t && !t.fest) h += '<button type="button" class="loeschen" data-loeschen>Topf löschen</button>';
