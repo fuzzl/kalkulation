@@ -157,8 +157,34 @@ function chips(x) {
   if (x.plus !== '' && x.plus !== undefined) { const n = Number(x.plus); c.push('<span class="chip ' + (n < 0 ? 'minus' : 'plus') + '">' + (n > 0 ? '+' : '') + esc(zahl(n)) + ' Std.</span>'); }
   if (x.ein && x.ein !== 'Nein') c.push('<span class="chip ein">Eingesprungen</span>');
   c.push('<span class="chip">Pause ' + esc(x.pause === '' || x.pause === undefined ? '0' : zahl(x.pause)) + '</span>');
-  if (x.notiz) c.push('<span class="chip">' + esc(x.notiz.length > 28 ? x.notiz.slice(0, 27) + '…' : x.notiz) + '</span>');
+  const r = rufLesen(x.notiz), n = r.notiz;
+  if (r.da) c.push('<span class="chip">Rufbereitschaft</span>');
+  if (n) c.push('<span class="chip">' + esc(n.length > 28 ? n.slice(0, 27) + '…' : n) + '</span>');
   return c.length ? '<div class="chips">' + c.join('') + '</div>' : '';
+}
+
+// ----- Rufbereitschaft (selten): steht als Text in der Notiz, in der App hinter einer kleinen Zeile zum Aufklappen -----
+const RUF = /\s*[·;,]?\s*Rufbereitschaft\s+(\d{1,2}:\d\d)\s*(?:bis|–|-)\s*(\d{1,2}:\d\d)(?:\s*Uhr)?(?:,?\s*Einsatz\s+(\d{1,2}:\d\d)\s*(?:bis|–|-)\s*(\d{1,2}:\d\d)(?:\s*Uhr)?)?/i;
+function rufLesen(notiz) {
+  const t = String(notiz || ''), m = t.match(RUF), z = x => x ? x.padStart(5, '0') : '';
+  return m ? { da: true, notiz: t.replace(RUF, '').trim(), von: z(m[1]), bis: z(m[2]), evon: z(m[3]), ebis: z(m[4]) } : { da: false, notiz: t, von: '', bis: '', evon: '', ebis: '' };
+}
+// Nur bei Diensten über Nacht, bei kurzen Terminen gibt es keine Rufbereitschaft.
+function rufHtml(x) {
+  if (!x.kennung || !/\(\d\d\.\d\d\. \d\d:\d\d bis \d\d\.\d\d\. \d\d:\d\d\)\s*$/.test(String(x.text))) return '';
+  const r = rufLesen(x.notiz), paar = (a, b, v, w, l) => '<div class="ruf-zeit"><span>' + l + '</span><input type="time" name="' + a + '" aria-label="' + l + ' von" value="' + v + '"><span>bis</span><input type="time" name="' + b + '" aria-label="' + l + ' bis" value="' + w + '"></div>';
+  return '<details class="ruf"' + (r.da ? ' open' : '') + '><summary>War Rufbereitschaft dabei?</summary>' + paar('rvon', 'rbis', r.von, r.bis, 'Rufbereitschaft') + paar('evon', 'ebis', r.evon, r.ebis, 'Davon Einsatz') +
+    '<p>Einsatz mit Weg, nur wenn du losmusstest.</p></details>';
+}
+// Notiz und Rufbereitschaft aus dem Formular zusammensetzen. null = Angabe unvollständig.
+function rufNotiz(f) {
+  const n = f.notiz.value.trim();
+  if (!f.rvon) return n;
+  const a = f.rvon.value, b = f.rbis.value, c = f.evon.value, e = f.ebis.value;
+  if (!a && !b && !c && !e) return n;
+  if (!a || !b) { toast('Bitte bei der Rufbereitschaft von und bis eintragen.'); return null; }
+  if (!c !== !e) { toast('Bitte beim Einsatz von und bis eintragen.'); return null; }
+  return (n ? n + ' · ' : '') + 'Rufbereitschaft ' + a + ' bis ' + b + (c ? ', Einsatz ' + c + ' bis ' + e : '');
 }
 
 function dienstKarte(x, i, info, offen) {
@@ -171,7 +197,7 @@ function dienstKarte(x, i, info, offen) {
     '<label>Plus- oder Minusstunden</label><input inputmode="decimal" name="plus" placeholder="z. B. 1,5 oder -2" value="' + esc(zahl(x.plus)) + '">' +
     '<div class="schnell"><button type="button" data-plus="-1">−1</button><button type="button" data-plus="-0.5">−0,5</button><button type="button" data-plus="0.5">+0,5</button><button type="button" data-plus="1">+1</button></div>' +
     '<label>Eingesprungen</label><div class="wahl">' + w('', 'Nein') + w('Werktag', 'Werktag') + w('Wochenende/Feiertag', 'Wochenende') + '</div>' +
-    '<label>Notiz</label><input name="notiz" value="' + esc(x.notiz) + '">' +
+    '<label>Notiz</label><input name="notiz" value="' + esc(rufLesen(x.notiz).notiz) + '">' + rufHtml(x) +
     '<button type="submit">Speichern</button></form></div>';
 }
 
@@ -276,14 +302,16 @@ function dienstBearbeiten(x, ausStunden) {
     '<div class="hinweis-fest">' + (x.text ? esc(x.text) + ' · ' : '') + 'Pause ' + esc(x.pause === '' || x.pause === undefined ? '0' : zahl(x.pause)) + ' Std.' + '</div>' +
     '<label for="o-plus">Plus- oder Minusstunden</label><input id="o-plus" inputmode="decimal" name="plus" autocomplete="off" placeholder="z. B. 1,5 oder -2" value="' + esc(zahl(x.plus)) + '">' + SCHNELL +
     '<label>Eingesprungen</label><div class="wahl">' + w('', 'Nein') + w('Werktag', 'Werktag') + w('Wochenende/Feiertag', 'Wochenende') + '</div>' +
-    '<label for="o-notiz">Notiz</label><input id="o-notiz" name="notiz" maxlength="200" autocomplete="off" value="' + esc(x.notiz || '') + '">' +
+    '<label for="o-notiz">Notiz</label><input id="o-notiz" name="notiz" maxlength="200" autocomplete="off" value="' + esc(rufLesen(x.notiz).notiz) + '">' + rufHtml(x) +
     '<div class="knoepfe"><button type="button" class="abbr" ' + (ausStunden ? 'data-stunden>Zurück' : 'data-zu>Abbrechen') + '</button><button type="submit">Speichern</button></div>' +
     (ausStunden && hat ? '<button type="button" class="loeschen" data-leeren>Stunden entfernen</button>' : ''),
     knopf => {
       const f = $('blatt-form'), plus = f.plus.value.trim();
       if (plus && isNaN(zahlAus(plus))) { toast('Bitte bei den Stunden eine Zahl eintragen.'); return; }
       if (plus && Math.abs(zahlAus(plus)) > 24) { toast('Bitte höchstens 24 Stunden eintragen.'); return; }
-      senden(plus, f.notiz.value, f.ein.value, 'Gespeichert');
+      const notiz = rufNotiz(f);
+      if (notiz === null) return;
+      senden(plus, notiz, f.ein.value, 'Gespeichert');
     });
   const l = $('blatt-form').querySelector('[data-leeren]');
   // Bei einem Dienst bleibt die Notiz stehen, ein zusätzlicher Tag verschwindet ganz.
@@ -496,8 +524,10 @@ $('dienste').addEventListener('click', ev => {
 $('dienste').addEventListener('submit', ev => {
   ev.preventDefault();
   const f = ev.target, i = Number(f.dataset.i), x = D.dienste[i];
-  const plus = f.plus.value.trim(), notiz = f.notiz.value, ein = f.ein.value;
+  const plus = f.plus.value.trim(), ein = f.ein.value;
   if (plus && isNaN(zahlAus(plus))) { toast('Bitte bei den Stunden eine Zahl eintragen.'); return; }
+  const notiz = rufNotiz(f);
+  if (notiz === null) return;
   f.parentElement.classList.remove('offen');
   sofort('dienst', 'speichern', { kennung: x.kennung, text: x.text, tag: x.tag || '', plus, notiz, ein }, 'Gespeichert', d => {
     const y = d.dienste[i]; y.plus = plus === '' ? '' : zahlAus(plus); y.notiz = notiz; y.ein = ein;

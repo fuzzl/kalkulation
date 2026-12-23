@@ -460,3 +460,13 @@ header p.unterzeile{display:flex;align-items:center;gap:7px}
 #blatt > form > button.abbr{margin-top:16px}
 /* Bei offenem Fenster erscheint die Meldung oben, damit sie keine Knöpfe verdeckt */
 #blatt:not([hidden]) ~ #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 14px)}
+
+/* Rufbereitschaft: selten gebraucht, deshalb nur eine kleine Zeile zum Aufklappen */
+.ruf{margin:10px 0 2px}
+.ruf summary{list-style:none;cursor:pointer;color:var(--leise);font-size:14px;padding:6px 4px}
+.ruf summary::-webkit-details-marker{display:none}
+.ruf-zeit{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;margin-top:6px;padding-left:4px;font-size:15px}
+.ruf-zeit input{-webkit-appearance:none;appearance:none;margin:0;min-width:0;width:100%;padding-left:6px;padding-right:6px;text-align:center}
+.ruf-zeit input::-webkit-calendar-picker-indicator{display:none}
+.ruf-zeit input::-webkit-date-and-time-value{text-align:center}
+.ruf p{margin:6px 4px 0;color:var(--leise);font-size:13px}
