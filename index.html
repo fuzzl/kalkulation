@@ -29,6 +29,7 @@
   <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 10.5h12a1.5 1.5 0 0 1 1.5 1.5v7.5A1.5 1.5 0 0 1 18 21H6a1.5 1.5 0 0 1-1.5-1.5V12A1.5 1.5 0 0 1 6 10.5zM8 10.5V7a4 4 0 0 1 8 0v3.5"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-pfeil" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
 </svg>
 
@@ -37,6 +38,7 @@
     <h1 id="titel">Kalkulation</h1>
     <p class="unterzeile"><span class="punkt" id="punkt" role="img"></span><span id="kopf">&nbsp;</span></p>
   </div>
+  <button class="rund" id="plus" type="button" aria-label="Ausgabe eintragen" hidden><svg><use href="#i-plus"/></svg></button>
   <button class="rund" id="ab" type="button" aria-label="Jetzt mit Kalender abgleichen" hidden><svg><use href="#i-sync"/></svg></button>
 </header>
 
@@ -121,6 +123,9 @@
     <!-- Finanzen -->
     <div class="seite" id="s-finanzen" hidden>
       <div id="fin-status"></div>
+      <div id="fin-monat"></div>
+      <div id="fin-ausgaben"></div>
+      <div class="titel-klein" id="fin-plan" hidden>Monatsplan</div>
       <div class="held" id="fin-held">
         <div class="held-l">Übrig im Monat</div>
         <div class="held-w" id="fin-uebrig"></div>

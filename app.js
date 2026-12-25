@@ -109,7 +109,7 @@ function toast(t, aktion) {
 function ansicht(name) {
   for (const id of ['start', 'login', 'inhalt']) $(id).hidden = id !== name;
   const drin = name === 'inhalt';
-  $('leiste').hidden = !drin; $('ab').hidden = !drin;
+  $('leiste').hidden = !drin; $('ab').hidden = !drin; $('plus').hidden = !drin;
 }
 function seiteZeigen(name) {
   for (const s of ['uebersicht', 'dienste', 'finanzen', 'erspartes']) $('s-' + s).hidden = s !== name;
@@ -205,7 +205,7 @@ function zeigen(d, alt) {
   D = d;
   ansicht('inhalt');
   const monatsname = String(d.monat || '').split(' ')[0], jahr = Number((String(d.monat).match(/\d{4}/) || [new Date().getFullYear()])[0]);
-  $('kopf').textContent = d.monat + ' · Stand ' + d.stand;
+  $('kopf').textContent = monatsname + ' · Stand ' + d.stand;
   $('status').innerHTML = !alt && !d.ok ? '<div class="status fehler">' + esc(d.ergebnis || 'Noch kein Abgleich') + '</div>' : '';
   punkt(alt ? 'laedt' : d.ok ? 'ok' : 'fehler', alt ? '' : d.ergebnis);
 
@@ -695,6 +695,7 @@ function postenMeta(k, p) {
 function finZeigen(f, alt) {
   F = f;
   $('fin-status').innerHTML = ''; punkt(alt ? 'laedt' : 'ok');
+  ausgabenZeigen(f, alt);
   $('fin-uebrig').textContent = euro(f.uebrig);
   $('fin-uebrig').style.color = f.uebrig < 0 ? '#ffb4b4' : '';
   $('fin-ein').textContent = euro(f.einkommen); $('fin-aus').textContent = euro(f.ausgaben); $('fin-frei').textContent = euro(f.frei);
@@ -733,6 +734,98 @@ function finZeigen(f, alt) {
   $('fin-abbuchungen').innerHTML = ab.length ? '<div class="titel-klein">Nächste Abbuchungen</div><div class="liste-k">' +
     ab.map(a => { const tage = Number((String(a.wann).match(/in (\d+) Tag/) || [])[1]); return '<div class="r' + (tage <= 30 || /heute/.test(a.wann) ? ' bald' : '') + '"><div><div>' + esc(a.name) + '</div><div class="m">' + esc(a.wann) + '</div></div><b>' + euro(a.betrag) + '</b></div>'; }).join('') + '</div>' : '';
 }
+
+// ----- Ausgaben: schnell eintragen, Rest je Budget, noch frei bis Monatsende -----
+const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+let ausOffen = false;
+function isoTag(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function ausBereit() { return !!(F && F.ausgabenMonat && F.ausgabenMonat.monat === isoTag(new Date()).slice(0, 7)); }
+// Wer dieses Handy benutzt, bleibt nur auf dem Handy gespeichert, auch nach dem Abmelden.
+function person() { return localStorage.getItem(SPEICHER + '.person') || ''; }
+function personFragen(danach) {
+  const p = F.ausgabenMonat.personen;
+  if (!p.length) { if (danach) danach(); return; }
+  blattAuf('Wer benutzt dieses Handy?', '<p class="text klein abstand">Neue Ausgaben werden dann gleich richtig zugeordnet. Ändern kannst du das unten in den Finanzen.</p>' +
+    p.map(n => '<button type="button" class="wer" data-person="' + esc(n) + '">' + esc(n) + '</button>').join(''), null);
+  $('blatt-form').querySelectorAll('[data-person]').forEach(b => b.addEventListener('click', () => {
+    localStorage.setItem(SPEICHER + '.person', b.dataset.person); blattZu(); finZeigen(F, false); if (danach) danach();
+  }));
+}
+// Noch frei = Einkommen minus feste Ausgaben minus alles, was in diesem Monat eingetragen ist.
+function ausRechnen(f) {
+  const kat = f.kategorien.find(k => k.budget), je = {};
+  f.ausgabenMonat.liste.forEach(a => { je[a.budget] = (je[a.budget] || 0) + a.betrag; });
+  const budgets = (kat ? kat.posten : []).filter(p => p.name).map(p => ({ name: p.name, soll: p.proMonat || 0, weg: je[p.name] || 0 }));
+  const weg = f.ausgabenMonat.liste.reduce((s, a) => s + a.betrag, 0), offen = budgets.reduce((s, b) => s + Math.max(0, b.soll - b.weg), 0);
+  return { budgets, weg, offen, frei: f.frei - weg, danach: f.frei - weg - offen };
+}
+function ausgabenZeigen(f, alt) {
+  const da = !!(f.ausgabenMonat && f.ausgabenMonat.monat === isoTag(new Date()).slice(0, 7));
+  $('fin-plan').hidden = !da;
+  if (!da) { $('fin-monat').innerHTML = ''; $('fin-ausgaben').innerHTML = ''; return; }
+  const h = new Date(), ende = new Date(h.getFullYear(), h.getMonth() + 1, 0).getDate(), r = ausRechnen(f), liste = f.ausgabenMonat.liste, monat = MONATE[h.getMonth()];
+  $('fin-monat').innerHTML = '<div class="held" id="frei-held"><div class="held-l">Noch frei bis ' + ende + '. ' + monat + '</div><div class="held-w' + (r.frei < 0 ? ' knapp' : '') + '">' + esc(euro(r.frei)) + '</div>' +
+    '<div class="held-reihe"><div><span>Ausgegeben</span><b>' + esc(euro(r.weg)) + '</b></div><div><span>Für Budgets</span><b>' + esc(euro(r.offen)) + '</b></div><div><span>Danach übrig</span><b>' + esc(euro(r.danach)) + '</b></div></div></div>' +
+    '<button type="button" data-ausgabe>+ Ausgabe eintragen</button>';
+  $('fin-ausgaben').innerHTML = (r.budgets.length ? '<div class="titel-klein">Rest je Budget</div><div class="liste-k budgets">' + r.budgets.map(b => {
+    const rest = Math.round((b.soll - b.weg) * 100) / 100;
+    return '<div class="r" role="button" tabindex="0" data-budget="' + esc(b.name) + '"><div class="info"><div class="zeile-sb"><span>' + esc(b.name) + '</span><b' + (rest < 0 ? ' class="minus"' : '') + '>' + esc(rest < 0 ? euro(-rest) + ' drüber' : euro(rest)) + '</b></div>' +
+      '<div class="balken' + (rest < 0 ? ' rot' : b.soll && b.weg / b.soll >= 0.8 ? ' gelb' : '') + '"><i data-w="' + (b.soll ? Math.min(1, b.weg / b.soll) : b.weg ? 1 : 0).toFixed(4) + '"></i></div>' +
+      '<div class="m">' + esc(euro(b.weg)) + ' von ' + esc(euro(b.soll)) + ' ausgegeben</div></div></div>';
+  }).join('') + '</div>' : '') +
+    '<div class="titel-klein">Ausgaben</div><div class="kat' + (ausOffen ? ' offen' : '') + '"><div class="kat-kopf" role="button" tabindex="0"><div class="info"><div class="zeile-sb"><div class="t">' + monat + '</div><div class="betrag">' + esc(euro(r.weg)) + '</div></div>' +
+    '<div class="u">' + liste.length + (liste.length === 1 ? ' Eintrag' : ' Einträge') + '</div></div><div class="pfeil"><svg><use href="#i-pfeil"/></svg></div></div><div class="kat-inhalt">' +
+    (liste.map(a => wischHuelle(!!a.id, '<div class="' + (a.id ? 'wisch-vorn ' : '') + 'posten' + (a.id ? '' : ' fest') + '" data-a="' + esc(a.id) + '"><div class="info"><div class="n">' + esc(a.budget || 'Ohne Budget') + '</div><div class="m">' +
+      esc([a.tag.slice(8) + '.' + a.tag.slice(5, 7) + '.', a.person, a.notiz].filter(Boolean).join(' · ')) + '</div></div><div class="b">' + esc(euro(a.betrag)) + '</div></div>')).join('') || '<div class="leer">Noch nichts eingetragen.</div>') + '</div></div>' +
+    (f.ausgabenMonat.personen.length ? '<button type="button" class="leise wer-hier" data-wer>' + (person() ? 'Dieses Handy benutzt ' + esc(person()) + ' · Ändern' : 'Wer benutzt dieses Handy?') + '</button>' : '');
+  $('fin-ausgaben').querySelectorAll('i[data-w]').forEach(i => breite(i, Number(i.dataset.w)));
+  if (!alt && !person() && !$('s-finanzen').hidden && $('blatt').hidden) personFragen();
+}
+// Vom Plus oben (auf jeder Seite), aus den Finanzen oder durch Tippen auf ein Budget.
+async function ausgabeNeu(budget) {
+  if (!ausBereit()) {
+    toast('Budgets werden geladen …'); finOeffnen();
+    for (let i = 0; i < 150 && S && !ausBereit() && (finLaeuft || !i); i++) await new Promise(r => setTimeout(r, 100));
+    if (!S) return;
+    if (!ausBereit()) { toast(F && !F.ausgabenMonat && !$('punkt').classList.contains('fehler') ? 'Dafür muss zuerst das Skript in der Tabelle aktualisiert werden.' : 'Keine Verbindung zur Tabelle. Bitte später noch einmal versuchen.'); return; }
+    $('toast').hidden = true;
+  }
+  if (!person() && F.ausgabenMonat.personen.length) personFragen(() => ausgabeBlatt(null, budget)); else ausgabeBlatt(null, budget);
+}
+function ausgabeBlatt(a, budget) {
+  const kat = F.kategorien.find(k => k.budget), jetzt = new Date(), neu = !a;
+  a = a || { tag: isoTag(jetzt), betrag: '', budget: budget || '', person: person(), notiz: '' };
+  const mit = (liste, w) => w && !liste.includes(w) ? [...liste, w] : liste;
+  const wahl = (feld, liste, w) => '<div class="wahl vier waehlen">' + liste.map(n => '<label><input type="radio" name="' + feld + '" value="' + esc(n) + '"' + (n === w ? ' checked' : '') + '>' + esc(n) + '</label>').join('') + '</div>';
+  const budgets = mit((kat ? kat.posten : []).map(p => p.name).filter(Boolean), a.budget), personen = mit(F.ausgabenMonat.personen, a.person);
+  if (!budgets.length) { toast('Bitte zuerst unter „Budgets“ ein Budget anlegen.'); return; }
+  const frueh = isoTag(new Date(jetzt.getFullYear(), jetzt.getMonth() - 1, 1));
+  blattAuf(neu ? 'Neue Ausgabe' : 'Ausgabe ändern',
+    '<label for="g-betrag">Betrag in €</label><input id="g-betrag" name="betrag" class="gross" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + esc(neu ? '' : zahl(a.betrag.toFixed(2))) + '">' +
+    '<label>Budget</label>' + wahl('budget', budgets, a.budget) +
+    (personen.length ? '<label>Bezahlt von</label>' + wahl('person', personen, a.person) : '<label for="g-person">Bezahlt von</label><input id="g-person" name="person" data-ruhig maxlength="40" autocomplete="off">') +
+    '<label for="g-tag">Datum</label><input id="g-tag" name="tag" type="date" min="' + (a.tag < frueh ? a.tag : frueh) + '" max="' + isoTag(jetzt) + '" value="' + esc(a.tag) + '">' +
+    '<label for="g-notiz">Notiz (optional)</label><input id="g-notiz" name="notiz" data-ruhig maxlength="100" autocomplete="off" value="' + esc(a.notiz) + '">' +
+    '<div class="knoepfe"><button type="button" class="abbr" data-zu>Abbrechen</button><button type="submit">Speichern</button></div>' +
+    (neu ? '' : '<button type="button" class="loeschen" data-loeschen>Ausgabe löschen</button>'),
+    () => {
+      const f = $('blatt-form'), n = Math.round(zahlAus(f.betrag.value) * 100) / 100, x = { betrag: n, budget: f.budget.value || '', person: f.person.value.trim(), tag: f.tag.value, notiz: f.notiz.value.trim() };
+      if (!(n > 0 && n <= 100000)) { toast('Bitte einen Betrag eintragen, z. B. 12,50.'); return; }
+      if (!x.budget) { toast('Bitte ein Budget auswählen.'); return; }
+      if (!x.person) { toast('Bitte auswählen, wer bezahlt hat.'); return; }
+      if (!x.tag) { toast('Bitte ein Datum wählen.'); return; }
+      x.id = neu ? 'a' + [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('') : a.id;
+      const hier = x.tag.slice(0, 7) === F.ausgabenMonat.monat;
+      ausSenden(Object.assign({ modus: neu ? 'neu' : 'aendern' }, x), euro(n) + ' für ' + x.budget + ' gespeichert' + (hier ? '' : ' (' + MONATE[Number(x.tag.slice(5, 7)) - 1] + ')'), l => {
+        const rest = l.filter(y => y.id !== x.id); if (hier) rest.unshift(x);
+        return rest.sort((p, q) => p.tag < q.tag ? 1 : p.tag > q.tag ? -1 : 0);
+      });
+    });
+  const l = $('blatt-form').querySelector('[data-loeschen]');
+  if (l) l.addEventListener('click', () => ausLoeschen(a.id));
+}
+function ausSenden(p, text, liste) { finSofort('ausgabe', Object.assign(p, { betrag: String(p.betrag), wer: person() }), text, f => { f.ausgabenMonat.liste = liste(f.ausgabenMonat.liste); }); }
+function ausLoeschen(id) { ausSenden({ modus: 'loeschen', id }, 'Ausgabe gelöscht', l => l.filter(y => y.id !== id)); }
 
 // ----- Bearbeiten-Blatt -----
 let blattSenden = null;
@@ -835,6 +928,16 @@ $('fin-kategorien').addEventListener('click', ev => {
   if (p) { const k = F.kategorien[Number(p.dataset.k)], x = k.posten[Number(p.dataset.p)]; if (x.topf) { topfOeffnen(x.topf); return; } postenBearbeiten(Number(p.dataset.k), Number(p.dataset.p)); return; }
   const kopf = ev.target.closest('.kat-kopf');
   if (kopf) { const kat = kopf.parentElement, name = F.kategorien[Number(kat.dataset.k)].name; kat.classList.toggle('offen'); if (kat.classList.contains('offen')) finOffen.add(name); else finOffen.delete(name); }
+});
+$('plus').addEventListener('click', () => ausgabeNeu());
+$('fin-monat').addEventListener('click', ev => { if (ev.target.closest('[data-ausgabe]')) ausgabeNeu(); });
+$('fin-ausgaben').addEventListener('click', ev => {
+  if (!F || !F.ausgabenMonat) return;
+  if (ev.target.closest('[data-wer]')) { personFragen(); return; }
+  const b = ev.target.closest('[data-budget]'); if (b) { ausgabeNeu(b.dataset.budget); return; }
+  const p = ev.target.closest('.posten'), a = p && F.ausgabenMonat.liste.find(x => x.id && x.id === p.dataset.a);
+  if (a) { ausgabeBlatt(a); return; }
+  const kopf = ev.target.closest('.kat-kopf'); if (kopf) ausOffen = kopf.parentElement.classList.toggle('offen');
 });
 $('fin-neueKat').addEventListener('click', () => { if (F) kategorieForm(''); });
 $('blatt-hg').addEventListener('click', blattZu);
@@ -999,6 +1102,7 @@ function topfBearbeiten(i) {
   const l = $('blatt-form').querySelector('[data-loeschen]');
   if (l) l.addEventListener('click', () => { if (confirm('„' + t.name + '“ löschen? Du kannst es danach kurz rückgängig machen.')) topfLoeschen(i); });
 }
+wischBereich($('fin-ausgaben'), z => ausLoeschen(z.querySelector('.posten').dataset.a));
 wischBereich($('fin-kategorien'), z => { const p = z.querySelector('.posten'); postenLoeschen(Number(p.dataset.k), Number(p.dataset.p)); });
 wischBereich($('s-erspartes'), z => topfLoeschen(Number(z.querySelector('.topf').dataset.i)));
 $('s-erspartes').addEventListener('click', ev => {

@@ -470,3 +470,26 @@ header p.unterzeile{display:flex;align-items:center;gap:7px}
 .ruf-zeit input::-webkit-calendar-picker-indicator{display:none}
 .ruf-zeit input::-webkit-date-and-time-value{text-align:center}
 .ruf p{margin:6px 4px 0;color:var(--leise);font-size:13px}
+
+/* Ausgaben: noch frei, Rest je Budget */
+#frei-held .held-reihe{gap:8px}
+#frei-held .held-reihe div{min-width:0;padding-left:10px;padding-right:10px}
+#frei-held .held-reihe b{font-size:14px;white-space:nowrap}
+#frei-held .held-reihe span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.held-w.knapp{color:#ffd6d6}
+#fin-monat button{margin-top:0}
+.budgets .r{cursor:pointer}
+.budgets .info{flex:1;min-width:0}
+.budgets .info .zeile-sb span{font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.budgets .info b{font-size:17px}
+.budgets .minus{color:var(--rot)}
+.budgets .balken{height:6px;margin:8px 0 6px}
+.balken.rot i{background:var(--rot)}
+button.leise.wer-hier{color:var(--leise);margin-top:4px}
+#blatt button.wer{margin-top:10px}
+header p{font-size:14px}
+#blatt .waehlen label{font-size:16px;padding:10px 4px}
+#blatt .waehlen label:has(input:checked){background:var(--knopf);color:#fff}
+/* Lange Meldungen umbrechen statt abschneiden */
+#toast{white-space:normal;width:max-content;border-radius:22px}
+#toast-knopf{flex:none}
