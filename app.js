@@ -230,8 +230,10 @@ function zeigen(d, alt) {
     $('urlaub').textContent = rest + (rest === 1 ? ' Tag übrig' : ' Tage übrig');
     $('urlaub-von').textContent = 'Anspruch ' + ges + ' Tage';
     breite($('urlaub-balken'), ges ? gen / ges : 0);
-    $('urlaub-text').textContent = gen + ' genommen';
+    const geplant = (String(d.urlaub).match(/(\d+)\s*geplant/) || [])[1];
+    $('urlaub-text').textContent = gen + ' genommen' + (geplant ? ' · ' + geplant + ' geplant' : '');
   } else { $('urlaub').textContent = d.urlaub; $('urlaub-von').textContent = ''; breite($('urlaub-balken'), 0); $('urlaub-text').textContent = ''; }
+  $('urlaub-karte').classList.toggle('tippbar', !!d.urlaubsplan);
 
   // Dienste
   const offen = [...document.querySelectorAll('.d.offen')].map(x => x.dataset.i);
@@ -396,6 +398,23 @@ function andererTag() {
     });
 }
 $('ueb-karte').addEventListener('click', stundenOeffnen);
+// Urlaub laut Kalender: je Zeitraum [von, bis, Urlaubstage].
+function urlaubOeffnen() {
+  if (!D) return;
+  if (!D.urlaubsplan) { toast('Bitte einmal oben rechts abgleichen.'); return; }
+  const heute = isoTag(new Date()), jahr = heute.slice(0, 4), tage = n => n + (n === 1 ? ' Tag' : ' Tage');
+  const datum = (t, mitJahr) => { const [j, m, d] = t.split('-').map(Number); return WT[new Date(j, m - 1, d).getDay()] + '. ' + t.slice(8) + '.' + t.slice(5, 7) + '.' + (mitJahr ? j : ''); };
+  const zeile = ([von, bis, n]) => '<div class="r"><div><div>' + esc(von === bis ? datum(von, true) : datum(von) + ' – ' + datum(bis, true)) + '</div>' +
+    (von <= heute && bis >= heute ? '<div class="m">läuft gerade</div>' : '') + '</div><b>' + tage(n) + '</b></div>';
+  const teil = (titel, liste) => liste.length ? '<div class="titel-klein zeile-sb"><span>' + esc(titel) + '</span><span>' + tage(liste.reduce((a, x) => a + x[2], 0)) + '</span></div><div class="liste-k blatt-liste">' + liste.map(zeile).join('') + '</div>' : '';
+  const kommt = D.urlaubsplan.filter(x => x[1] >= heute), war = D.urlaubsplan.filter(x => x[1] < heute).reverse();
+  blattAuf('Urlaub',
+    (kommt.length ? teil('Geplant', kommt) : '<p class="st-text">Zurzeit ist kein Urlaub geplant.</p>') +
+    [...new Set(war.map(x => x[0].slice(0, 4)))].map(j => teil('Genommen ' + (j === jahr ? 'dieses Jahr' : j), war.filter(x => x[0].slice(0, 4) === j))).join('') +
+    '<p class="st-text">Aus deinem Google Kalender. Gezählt werden nur Arbeitstage, keine Wochenenden und Feiertage.</p>' +
+    '<button type="button" class="abbr" data-zu>Fertig</button>', null);
+}
+$('urlaub-karte').addEventListener('click', urlaubOeffnen);
 $('blatt-form').addEventListener('click', ev => {
   const e = ev.target.closest('[data-eintrag],[data-neu],[data-anderer],[data-stunden]');
   if (!e) return;

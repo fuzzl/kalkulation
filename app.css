@@ -440,9 +440,10 @@ header p.unterzeile{display:flex;align-items:center;gap:7px}
 
 
 /* Stunden-Übersicht */
-#ueb-karte .weiter{display:none;width:16px;height:16px;color:var(--leise);align-self:center}
-#ueb-karte.tippbar{cursor:pointer}
-#ueb-karte.tippbar .weiter{display:block}
+#ueb-karte .weiter,#urlaub-karte .weiter{display:none;flex:none;width:16px;height:16px;color:var(--leise);align-self:center}
+#ueb-karte.tippbar,#urlaub-karte.tippbar{cursor:pointer}
+#ueb-karte.tippbar .weiter,#urlaub-karte.tippbar .weiter{display:block}
+#urlaub-karte .zeile-sb .u{margin-left:auto}
 .blatt-liste .tipp{cursor:pointer}
 .blatt-liste .tipp svg{width:16px;height:16px;flex:none;color:var(--leise)}
 .blatt-liste .tipp .mitte-text{flex:1;min-width:0}
