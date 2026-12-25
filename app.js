@@ -405,12 +405,14 @@ function urlaubOeffnen() {
   const heute = isoTag(new Date()), jahr = heute.slice(0, 4), tage = n => n + (n === 1 ? ' Tag' : ' Tage');
   const datum = (t, mitJahr) => { const [j, m, d] = t.split('-').map(Number); return WT[new Date(j, m - 1, d).getDay()] + '. ' + t.slice(8) + '.' + t.slice(5, 7) + '.' + (mitJahr ? j : ''); };
   const zeile = ([von, bis, n]) => '<div class="r"><div><div>' + esc(von === bis ? datum(von, true) : datum(von) + ' – ' + datum(bis, true)) + '</div>' +
-    (von <= heute && bis >= heute ? '<div class="m">läuft gerade</div>' : '') + '</div><b>' + tage(n) + '</b></div>';
-  const teil = (titel, liste) => liste.length ? '<div class="titel-klein zeile-sb"><span>' + esc(titel) + '</span><span>' + tage(liste.reduce((a, x) => a + x[2], 0)) + '</span></div><div class="liste-k blatt-liste">' + liste.map(zeile).join('') + '</div>' : '';
-  const kommt = D.urlaubsplan.filter(x => x[1] >= heute), war = D.urlaubsplan.filter(x => x[1] < heute).reverse();
+    (bis >= heute ? '<div class="m">' + (von <= heute ? 'läuft gerade' : 'geplant') + '</div>' : '') + '</div><b>' + tage(n) + '</b></div>';
+  const plan = D.urlaubsplan, vom = j => plan.filter(x => x[0].slice(0, 4) === j), jahre = [...new Set([jahr, ...plan.map(x => x[0].slice(0, 4))])].sort();
+  const teil = j => '<div class="titel-klein zeile-sb"><span>' + j + '</span><span>' + tage(vom(j).reduce((a, x) => a + x[2], 0)) + '</span></div><div class="liste-k blatt-liste">' +
+    (vom(j).map(zeile).join('') || '<div class="r"><div class="m">Noch kein Urlaub eingetragen.</div></div>') + '</div>';
+  const frueher = jahre.filter(j => j < jahr).reverse();
   blattAuf('Urlaub',
-    (kommt.length ? teil('Geplant', kommt) : '<p class="st-text">Zurzeit ist kein Urlaub geplant.</p>') +
-    [...new Set(war.map(x => x[0].slice(0, 4)))].map(j => teil('Genommen ' + (j === jahr ? 'dieses Jahr' : j), war.filter(x => x[0].slice(0, 4) === j))).join('') +
+    jahre.filter(j => j >= jahr).map(teil).join('') +
+    (frueher.length ? '<details class="frueher"><summary>Frühere Jahre</summary>' + frueher.map(teil).join('') + '</details>' : '') +
     '<p class="st-text">Aus deinem Google Kalender. Gezählt werden nur Arbeitstage, keine Wochenenden und Feiertage.</p>' +
     '<button type="button" class="abbr" data-zu>Fertig</button>', null);
 }

@@ -507,3 +507,6 @@ header p{font-size:14px}
 .liste-k .vorbei{opacity:.5}
 .liste-k button.kal-oft{width:100%;margin:0;background:none;color:var(--leise);border-radius:0;box-shadow:none;font-weight:500;text-align:left;min-height:0}
 #blatt select{text-overflow:ellipsis}
+/* Urlaub: frühere Jahre eingeklappt */
+.frueher{margin-top:14px}
+.frueher summary{padding:10px 4px;font-size:15px;font-weight:600;color:var(--gruen-text);cursor:pointer}
