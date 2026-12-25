@@ -201,7 +201,6 @@ button.zweit{margin:4px 0 0;background:var(--karte);box-shadow:var(--schatten);c
 .liste-k .r b{white-space:nowrap}
 .liste-k .r .m{font-size:12px;color:var(--leise);margin-top:2px}
 .liste-k .r.summe{color:var(--leise)}
-.liste-k .r.bald .m{color:var(--gelb-text);font-weight:600}
 
 /* Bearbeiten-Blatt */
 #blatt-hg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.4)}

@@ -731,9 +731,6 @@ function finZeigen(f, alt) {
   $('fin-neueKat').hidden = !!finFilter;
 
   kalenderZeigen(f);
-  const ab = (f.abbuchungen || []);
-  $('fin-abbuchungen').innerHTML = ab.length ? '<div class="titel-klein">Nächste Abbuchungen</div><div class="liste-k">' +
-    ab.map(a => { const tage = Number((String(a.wann).match(/in (\d+) Tag/) || [])[1]); return '<div class="r' + (tage <= 30 || /heute/.test(a.wann) ? ' bald' : '') + '"><div><div>' + esc(a.name) + '</div><div class="m">' + esc(a.wann) + '</div></div><b>' + euro(a.betrag) + '</b></div>'; }).join('') + '</div>' : '';
 }
 
 // ----- Zahlungskalender: was in den nächsten 12 Monaten abgebucht wird -----
@@ -783,10 +780,11 @@ function kalenderZeigen(f) {
   const zeile = x => '<div class="r' + (kalMonat === 0 && x.tag && x.tag < heute ? ' vorbei' : '') + '"><div><div>' + esc(x.name) + '</div><div class="m">' +
     esc([x.tag ? x.tag + '. ' + MONATE[m.monat] : x.lage || 'Tag offen', x.konto, { 3: 'alle 3 Monate', 6: 'alle 6 Monate', 12: 'einmal im Jahr' }[x.n]].filter(Boolean).join(' · ')) + '</div></div><b>' + euro(x.betrag) + '</b></div>';
   const selten = m.liste.filter(x => x.n > 1), oft = m.liste.filter(x => x.n === 1);
+  const dann = monate.slice(kalMonat + 1).flatMap(m => m.liste.filter(x => x.n > 1).map(x => ({ m, x })))[0];
   el.innerHTML = '<div class="titel-klein">Zahlungskalender</div>' +
     '<div class="kal-monate">' + monate.map((x, i) => '<button type="button" data-monat="' + i + '" class="' + (i === kalMonat ? 'an' : '') + (x.liste.some(y => y.n > 1) ? ' extra' : '') + '"><span>' + MONATE_KURZ[x.monat] + (i === 0 || x.monat === 0 ? ' ' + x.jahr : '') + '</span><b>' + Math.round(x.summe).toLocaleString('de-DE') + ' €</b></button>').join('') + '</div>' +
     '<div class="liste-k"><div class="r kal-summe"><div><div>' + MONATE[m.monat] + ' ' + m.jahr + '</div><div class="m">' + Object.keys(je).sort((a, b) => je[b] - je[a]).map(n => esc(n) + ' ' + euro(je[n])).join(' · ') + '</div></div><b>' + euro(m.summe) + '</b></div>' +
-    (selten.length ? selten.map(zeile).join('') : '<div class="r"><div class="m">Nur die üblichen monatlichen Zahlungen.</div></div>') +
+    (selten.length ? selten.map(zeile).join('') : '<div class="r"><div class="m">' + (oft.length ? 'Nur die üblichen monatlichen Zahlungen.' : 'Keine Zahlungen.') + (dann ? ' Als Nächstes: ' + esc(dann.x.name) + ', ' + euro(dann.x.betrag) + ' im ' + MONATE[dann.m.monat] + '.' : '') + '</div></div>') +
     (oft.length ? '<button type="button" class="r kal-oft" data-oft aria-expanded="' + kalAlle + '"><span>Jeden Monat (' + oft.length + ') ' + (kalAlle ? '▴' : '▾') + '</span><b>' + euro(summe(oft)) + '</b></button>' + (kalAlle ? oft.map(zeile).join('') : '') : '') + '</div>' +
     (ohne.length ? '<div class="status">Ohne Termin und deshalb nicht im Kalender: ' + ohne.map(x => esc(x.name) + ' (' + esc(x.rhythmus) + ' ' + euro(x.betrag) + ')').join(', ') + '. Tippe den Posten oben an und wähle, wann abgebucht wird.</div>' : '');
   el.querySelector('.kal-monate').scrollLeft = links;
