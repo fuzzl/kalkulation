@@ -510,3 +510,9 @@ header p{font-size:14px}
 /* Urlaub: frühere Jahre eingeklappt */
 .frueher{margin-top:14px}
 .frueher summary{padding:10px 4px;font-size:15px;font-weight:600;color:var(--gruen-text);cursor:pointer}
+
+/* Einmalige Einnahmen und Gehalt */
+.held-dazu{font-size:14px;opacity:.85;margin:2px 0 10px}
+#fin-monat button.zweit{margin-top:10px}
+#fin-monat button.leise{margin-top:6px}
+#blatt button.zweit{margin-top:14px}
