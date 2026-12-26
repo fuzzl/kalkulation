@@ -511,8 +511,20 @@ header p{font-size:14px}
 .frueher{margin-top:14px}
 .frueher summary{padding:10px 4px;font-size:15px;font-weight:600;color:var(--gruen-text);cursor:pointer}
 
-/* Einmalige Einnahmen und Gehalt */
-.held-dazu{font-size:14px;opacity:.85;margin:2px 0 10px}
-#fin-monat button.zweit{margin-top:10px}
-#fin-monat button.leise{margin-top:6px}
-#blatt button.zweit{margin-top:14px}
+/* Einmalige Einnahmen und Monatswechsel */
+.held-kopf{display:flex;align-items:center;justify-content:space-between;gap:10px;position:relative;z-index:1}
+#fin-monat button.monat-feld{width:auto;min-height:32px;margin:-4px -6px -4px 0;padding:6px 10px 6px 13px;display:flex;align-items:center;gap:4px;font-size:14px;white-space:nowrap;color:#fff;background:rgba(255,255,255,.2)}
+.monat-feld svg{width:14px;height:14px;flex:none}
+#blatt .text+.blatt-liste{margin-top:14px}
+/* Budgets zum Aufklappen */
+.bud.offen .kat-inhalt{display:block}
+.bud .kat-inhalt{border-top:0;padding:0;border-bottom:.5px solid var(--linie)}
+.bud:last-child .kat-inhalt,.bud:last-child:not(.offen) .r{border-bottom:0}
+.bud .r .pfeil{color:var(--leise);transition:transform .2s}
+.bud .r .pfeil svg{width:18px;height:18px;display:block}
+.bud.offen .r .pfeil{transform:rotate(90deg)}
+.bud.offen .kat-inhalt>:last-child .posten,.bud.offen .kat-inhalt>.posten:last-child{border-bottom:0}
+.bud button.dazu{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin:0;padding:10px 0;background:none;box-shadow:none;border-radius:0;color:var(--gruen-text);font-size:17px;font-weight:400}
+.bud .dazu span{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;background:var(--gruen);color:#fff}
+.bud .dazu svg{width:14px;height:14px;display:block}
+.bud button.dazu:active{opacity:.5}
