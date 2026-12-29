@@ -447,17 +447,12 @@ header p.unterzeile{display:flex;align-items:center;gap:7px}
 .ruf p{margin:6px 4px 0;color:var(--leise);font-size:13px}
 
 /* Ausgaben: noch frei, Rest je Budget */
-#frei-held .held-reihe{gap:8px}
-#frei-held .held-reihe div{min-width:0;padding-left:10px;padding-right:10px}
-#frei-held .held-reihe b{font-size:14px;white-space:nowrap}
-#frei-held .held-reihe span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.held-w.knapp{color:#ffd6d6}
 #fin-monat button{margin-top:0}
 .budgets .r{cursor:pointer}
 .budgets .info{flex:1;min-width:0}
 .budgets .info .zeile-sb span{font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .budgets .info b{font-size:17px}
-.budgets .minus,#fin-held .minus{color:var(--rot)}
+.budgets .minus{color:var(--rot)}
 .budgets .balken{height:6px;margin:8px 0 6px}
 .balken.rot i{background:var(--rot)}
 button.leise.wer-hier{color:var(--leise);margin-top:4px}
@@ -527,8 +522,32 @@ button.leise.neutral{color:var(--leise)}
 #verbinden{margin-top:4px}
 .pw-zeigen{display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:14px}
 .pw-zeigen input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--gruen-text)}
-/* Monatsplan als Rechnung */
+/* Grüne Karten mit Balken: Noch frei und Monatsplan. Im Monatsplan zeigt Antippen die Rechnung. */
+#frei-held{padding:18px 20px}
+#frei-held .plan-zahl,#frei-held .plan-ein,#frei-held .plan-balken,#frei-held .plan-werte{position:relative;z-index:1}
+#fin-held{padding:0;margin-bottom:14px}
 #fin-held:empty{display:none}
-#fin-held{margin-bottom:14px}
-#fin-held .gesamt{font-weight:700}
-#fin-held b{font-variant-numeric:tabular-nums}
+#frei-held b,#fin-held b{font-variant-numeric:tabular-nums;white-space:nowrap}
+#fin-held button.plan-kopf{display:block;width:100%;margin:0;padding:18px 20px;min-height:0;background:none;border-radius:0;box-shadow:none;color:#fff;position:relative;z-index:1;text-align:left;font-weight:400}
+.plan-l{display:block;font-size:14px;font-weight:500;color:rgba(255,255,255,.82)}
+.plan-zahl{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:2px}
+.plan-zahl b{font-size:42px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.plan-zahl .pfeil{color:rgba(255,255,255,.82);transition:transform .2s}
+.plan-zahl .pfeil svg{width:18px;height:18px;display:block}
+.plan-kopf[aria-expanded="true"] .pfeil{transform:rotate(90deg)}
+.plan-ein{display:block;font-size:13px;color:rgba(255,255,255,.82);margin-top:2px}
+.plan-balken{display:flex;gap:2px;height:10px;margin-top:14px;border-radius:5px;overflow:hidden}
+.plan-balken i{flex:0 1 0;min-width:4px}
+#frei-held i.ab,#fin-held i.ab{background:#fff}
+#frei-held i.bu,#fin-held i.bu{background:#8fe3a8}
+#frei-held i.fehlt,#fin-held i.fehlt{background:#ff5147}
+#frei-held i.rest,#fin-held i.rest{background:rgba(255,255,255,.2)}
+.plan-werte{display:flex;justify-content:space-between;gap:16px;margin-top:12px}
+.plan-wert>span{display:flex;align-items:center;font-size:13px;color:rgba(255,255,255,.82)}
+.plan-wert b{display:block;font-size:17px;font-weight:600;margin-top:2px}
+.plan-wert i,.plan-rechnung .r i{flex:none;display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.plan-rechnung{padding:0 20px 8px;position:relative;z-index:1}
+.plan-rechnung .r{display:flex;justify-content:space-between;gap:12px;padding:12px 0;font-size:15px;border-top:.5px solid rgba(255,255,255,.22)}
+.plan-rechnung .r b{font-weight:500}
+.plan-rechnung .gesamt,.plan-rechnung .gesamt b{font-weight:700}
+.plan-rechnung p{margin:4px 0 8px;font-size:12px;color:rgba(255,255,255,.82)}

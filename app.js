@@ -857,17 +857,34 @@ function monatAbgang(f, monat) {
   return r;
 }
 function planMonat(f) { return monatDa(f) ? f.ausgabenMonat.monat : isoTag(new Date()).slice(0, 7); }
-// Der Monatsplan als Rechnung, von oben nach unten.
+// Balken und Werte auf den grünen Karten: wie viel vom Geld (ganz) der erste und der zweite Teil brauchen, was fehlt oder bleibt.
+function heldPunkt(a) { return a ? '<i class="' + a + '"></i>' : ''; }
+function heldBalken(ganz, eins, zwei) {
+  const teil = (a, w) => w > 0.004 ? '<i class="' + a + '" data-g="' + w.toFixed(2) + '"></i>' : '', ende = ganz - eins - zwei;
+  return '<span class="plan-balken" aria-hidden="true">' + teil('ab', Math.min(eins, ganz)) + teil('bu', Math.min(zwei, ganz - eins)) + teil('fehlt', -ende) + teil('rest', ende) + '</span>';
+}
+function heldWerte(l1, w1, l2, w2) {
+  const wert = (a, l, w) => '<span class="plan-wert"><span>' + heldPunkt(a) + l + '</span><b>' + esc(euro(w)) + '</b></span>';
+  return '<span class="plan-werte">' + wert('ab', l1, w1) + wert('bu', l2, w2) + '</span>';
+}
+function heldBreiten(el) { el.querySelectorAll('[data-g]').forEach(e => { e.style.flexGrow = e.dataset.g; }); }
+// Der Monatsplan: Karte mit dem Ergebnis, die Rechnung dahinter erscheint beim Antippen.
+let planOffen = false;
 function planZeigen(f) {
   const am = planMonat(f), ab = monatAbgang(f, am), kat = f.kategorien.find(k => k.budget), soll = kat ? kat.summe || 0 : 0;
   const liste = einListe(f), rest = liste.filter(e => /^u/.test(e.id)), einmal = liste.filter(e => !/^u/.test(e.id)).reduce((s, e) => s + e.betrag, 0);
   const da = f.einkommen + einSumme(f) - ab.summe, r = monatDa(f) ? ausRechnen(f) : null, drueber = r ? Math.round((r.weg + r.offen - soll) * 100) / 100 : 0, ende = Math.round((da - soll - drueber) * 100) / 100;
-  const zeile = (l, w, art) => '<div class="r' + (art || '') + '"><span>' + esc(l) + '</span><b' + (w < 0 && art ? ' class="minus"' : '') + '>' + esc(euro(w)) + '</b></div>';
-  $('fin-held').innerHTML = zeile('Einkommen', f.einkommen) + rest.map(e => zeile(e.name, e.betrag)).join('') + (einmal ? zeile('Einmalige Einnahmen', einmal) : '') +
-    zeile('Abbuchungen im ' + monatName(am), -ab.summe) + zeile('Frei für Budgets', da, ' gesamt') + zeile('Budgets', -soll) + (drueber > 0 ? zeile('Über Budget ausgegeben', -drueber) : '') +
-    (ende < 0 ? '<div class="r gesamt"><span>Nicht gedeckt</span><b class="minus">' + esc(euro(-ende)) + '</b></div>' : zeile('Übrig', ende, ' gesamt')) +
-    (ab.ohne ? '<div class="r"><span class="m">' + ab.ohne + ' Posten ohne Termin, siehe Zahlungskalender</span></div>' : '');
+  const ein = f.einkommen + einSumme(f), bud = soll + Math.max(0, drueber);
+  const zeile = (l, w, art, farbe) => '<div class="r' + (art || '') + '"><span>' + heldPunkt(farbe) + esc(l) + '</span><b>' + esc(euro(w)) + '</b></div>';
+  $('fin-held').innerHTML = '<button type="button" class="plan-kopf" aria-expanded="' + planOffen + '"><span class="plan-l">Übrig im Monat</span><span class="plan-zahl"><b>' + esc(euro(ende)) + '</b><span class="pfeil"><svg><use href="#i-pfeil"/></svg></span></span>' +
+    '<span class="plan-ein">bei ' + esc(euro(ein)) + ' Einkommen</span>' +
+    heldBalken(ein, ab.summe, bud) + (planOffen ? '' : heldWerte('Abbuchungen', ab.summe, 'Budgets', bud)) + '</button>' +
+    (planOffen ? '<div class="plan-rechnung">' + zeile('Einkommen', f.einkommen) + rest.map(e => zeile(e.name, e.betrag)).join('') + (einmal ? zeile('Einmalige Einnahmen', einmal) : '') +
+      zeile('Abbuchungen im ' + monatName(am), -ab.summe, '', 'ab') + zeile('Vor Budgets', da, ' gesamt') + zeile('Budgets', -soll, '', 'bu') + (drueber > 0 ? zeile('Über Budget ausgegeben', -drueber, '', 'bu') : '') + zeile('Übrig im Monat', ende, ' gesamt') +
+      (ab.ohne ? '<p>' + ab.ohne + ' Posten ohne Termin, siehe Zahlungskalender</p>' : '') + '</div>' : '');
+  heldBreiten($('fin-held'));
 }
+$('fin-held').addEventListener('click', e => { if (e.target.closest('.plan-kopf')) { planOffen = !planOffen; planZeigen(F); } });
 let kalFuer = '';
 function kalenderRechnen(f) {
   const jetzt = new Date(), ohne = [], monate = Array.from({ length: 12 }, (_, i) => { const d = new Date(jetzt.getFullYear(), jetzt.getMonth() + i, 1); return { jahr: d.getFullYear(), monat: d.getMonth(), summe: 0, liste: [] }; });
@@ -935,9 +952,10 @@ function ausgabenZeigen(f, alt) {
   $('fin-plan').hidden = !da;
   if (!da) { $('fin-monat').innerHTML = ''; $('fin-ausgaben').innerHTML = ''; $('fin-wer').innerHTML = ''; return; }
   const am = f.ausgabenMonat.monat, r = ausRechnen(f), liste = f.ausgabenMonat.liste, monat = monatName(am);
-  $('fin-monat').innerHTML = '<div class="held" id="frei-held"><div class="held-kopf"><div class="held-l">Noch frei im ' + monat + '</div>' + monatFeld(f) + '</div><div class="held-w' + (r.frei < 0 ? ' knapp' : '') + '">' + esc(euro(r.frei)) + '</div>' +
-    '<div class="held-reihe"><div><span>Ausgegeben</span><b>' + esc(euro(r.weg)) + '</b></div><div><span>Für Budgets</span><b>' + esc(euro(r.offen)) + '</b></div></div></div>' +
+  $('fin-monat').innerHTML = '<div class="held" id="frei-held"><div class="held-kopf"><span class="plan-l">Noch frei im ' + monat + '</span>' + monatFeld(f) + '</div><span class="plan-zahl"><b>' + esc(euro(r.frei)) + '</b></span>' +
+    '<span class="plan-ein">von ' + esc(euro(r.frei + r.weg)) + ' vor Budgets</span>' + heldBalken(r.frei + r.weg, r.weg, r.offen) + heldWerte('Ausgegeben', r.weg, 'Noch für Budgets', r.offen) + '</div>' +
     '<button type="button" data-ausgabe>+ Ausgabe eintragen</button>';
+  heldBreiten($('fin-monat'));
   // Jedes Budget lässt sich aufklappen und zeigt seine Ausgaben. Was keinem Budget mehr gehört, steht am Ende.
   const namen = r.budgets.map(b => b.name), ohne = liste.filter(a => !namen.includes(a.budget)), kopf = (rechts, unten, balken, name) => '<div class="r" role="button" tabindex="0" data-auf><div class="info"><div class="zeile-sb"><span>' + esc(name) + '</span>' + rechts + '</div>' + balken + '<div class="m">' + esc(unten) + '</div></div><div class="pfeil"><svg><use href="#i-pfeil"/></svg></div></div>';
   const eintraege = l => l.map(x => /^u/.test(x.id) ? Object.assign({}, x, { id: '' }) : x).map(a => wischHuelle(!!a.id, '<div class="' + (a.id ? 'wisch-vorn ' : '') + 'posten' + (a.id ? '' : ' fest') + '" data-a="' + esc(a.id) + '"><div class="info"><div class="n">' + esc(a.tag.slice(8) + '.' + a.tag.slice(5, 7) + '. · ' + a.person) + '</div>' +
