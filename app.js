@@ -545,9 +545,10 @@ $('verbinden').addEventListener('click', async () => {
   if (!V) return;
   const url = location.origin + location.pathname + '#e=' + V.e + '&s=' + V.s + '&r=' + V.r;
   try {
-    if (navigator.share) await navigator.share({ title: 'Kalkulation', url });
-    else { await navigator.clipboard.writeText(url); toast('Link kopiert'); }
-  } catch (e) { if (e.name !== 'AbortError') toast('Der Link ließ sich nicht teilen.'); }
+    if (navigator.share) { await navigator.share({ title: 'Kalkulation', url }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); toast('Link kopiert'); }
+  catch (e) { toast('Der Link ließ sich nicht teilen.'); }
 });
 $('leiste').addEventListener('click', ev => { const b = ev.target.closest('button[data-seite]'); if (b) seiteZeigen(b.dataset.seite); });
 $('naechster').addEventListener('click', ev => { if (ev.target.closest('#zuDiensten')) diensteOeffnen(); });
