@@ -515,6 +515,7 @@ header p{font-size:14px}
 main.wechselt{overflow-x:clip}
 /* Dienste des Monats hinter „Arbeitszeit“ */
 .blatt-liste .dienst{gap:12px;padding:10px 0}
+.blatt-liste .dienst .mitte-text{flex:1;min-width:0;text-align:left}
 .dienst.heute .datum{background:var(--gruen-text);color:#fff}
 .dienst.heute .datum span{color:#fff}
 .blatt-liste .dienst.vorbei{opacity:1}

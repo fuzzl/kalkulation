@@ -201,20 +201,27 @@ function rufNotiz(f) {
 function diensteListe(d) {
   const jahr = Number((String(d.monat).match(/\d{4}/) || [new Date().getFullYear()])[0]);
   const liste = (d.dienste || []).map((x, i) => ({ x, i, info: dienstInfo(x, jahr) }));
-  return { kommend: liste.filter(e => e.info.lage !== 'vorbei'), vorbei: liste.filter(e => e.info.lage === 'vorbei').reverse() };
+  return { kommend: liste.filter(e => e.info.lage !== 'vorbei'), vorbei: liste.filter(e => e.info.lage === 'vorbei').reverse(), danach: diensteDanach(d) };
+}
+// Dienste des nächsten Monats, nur zum Ansehen: Eintragen geht erst, wenn der Monat läuft. Ältere Skripte schicken sie nicht mit.
+function diensteDanach(d) {
+  const n = d.naechsterMonat, jahr = n && Number((String(n.monat).match(/\d{4}/) || [])[0]);
+  return jahr ? (n.dienste || []).map(x => ({ x, i: -1, info: dienstInfo(x, jahr) })) : [];
 }
 function dienstZeile({ x, i, info }) {
-  return '<div class="r tipp dienst ' + info.lage + '" role="button" tabindex="0" data-dienst="' + i + '"><div class="datum"><span>' + (info.beginn ? WT[info.beginn.getDay()] : '') + '</span><b>' + (info.beginn ? info.beginn.getDate() : '') + '</b></div>' +
-    '<div class="mitte-text"><div>' + esc(info.titel) + '</div>' + (info.zeit ? '<div class="m">' + esc(info.zeit) + '</div>' : '') + chips(x) + '</div><svg><use href="#i-pfeil"/></svg></div>';
+  return '<div class="r dienst ' + info.lage + (i < 0 ? '">' : ' tipp" role="button" tabindex="0" data-dienst="' + i + '">') + '<div class="datum"><span>' + (info.beginn ? WT[info.beginn.getDay()] : '') + '</span><b>' + (info.beginn ? info.beginn.getDate() : '') + '</b></div>' +
+    '<div class="mitte-text"><div>' + esc(info.titel) + '</div>' + (info.zeit ? '<div class="m">' + esc(info.zeit) + '</div>' : '') + chips(x) + '</div>' + (i < 0 ? '' : '<svg><use href="#i-pfeil"/></svg>') + '</div>';
 }
+let vorbeiOffen = false;   // bleibt beim Auffrischen und nach dem Bearbeiten so, wie man es aufgeklappt hat
 let diensteOffen = false;
 function diensteOeffnen() {
   if (!D) return;
-  const { kommend, vorbei } = diensteListe(D);
+  const { kommend, vorbei, danach } = diensteListe(D);
   const teil = (titel, l) => l.length ? '<div class="titel-klein">' + titel + '</div><div class="liste-k blatt-liste">' + l.map(dienstZeile).join('') + '</div>' : '';
-  blattAuf('Dienste im ' + String(D.monat || '').split(' ')[0],
-    (teil('Heute und demnächst', kommend) + teil('Vorbei', vorbei) || '<p class="st-text">Noch keine Dienste in diesem Monat.</p>') +
+  blattAuf('Dienste',
+    (teil('Heute und demnächst', kommend) + (danach.length ? teil(esc(String(D.naechsterMonat.monat).split(' ')[0]), danach) : '') + (vorbei.length ? '<details class="frueher" id="dienste-vorbei"' + (vorbeiOffen ? ' open' : '') + '><summary>Vorbei (' + vorbei.length + ')</summary><div class="liste-k blatt-liste">' + vorbei.map(dienstZeile).join('') + '</div></details>' : '') || '<p class="st-text">Noch keine Dienste in diesem Monat.</p>') +
     '<button type="button" class="abbr" data-zu>Fertig</button>', null);
+  const v = $('dienste-vorbei'); if (v) v.addEventListener('toggle', () => { vorbeiOffen = v.open; });
   diensteOffen = true;
 }
 
@@ -254,7 +261,7 @@ function zeigen(d, alt) {
   } else { $('urlaub').textContent = d.urlaub; $('urlaub-von').textContent = ''; breite($('urlaub-balken'), 0); $('urlaub-text').textContent = ''; }
   $('urlaub-karte').classList.toggle('tippbar', !!d.urlaubsplan);
 
-  const n = diensteListe(d).kommend[0];
+  const l = diensteListe(d), n = l.kommend[0] || l.danach[0];
   $('naechster').innerHTML = n ? '<div class="titel-klein">' + (n.info.lage === 'heute' ? 'Heute' : 'Nächster Dienst') + '</div>' +
     '<div class="k naechst" id="zuDiensten" role="button" tabindex="0"><div class="datum"><span>' + (n.info.beginn ? WT[n.info.beginn.getDay()] : '') + '</span><b>' + (n.info.beginn ? n.info.beginn.getDate() : '') + '</b></div>' +
     '<div class="mitte-text"><div class="t"><b>' + esc(n.info.titel) + '</b></div><div class="u">' + esc(n.info.zeit || n.x.datum) + '</div></div><svg><use href="#i-pfeil"/></svg></div>' : '';
@@ -409,7 +416,7 @@ function andererTag() {
     });
 }
 $('ueb-karte').addEventListener('click', stundenOeffnen);
-$('az-karte').addEventListener('click', diensteOeffnen);
+$('az-karte').addEventListener('click', () => { vorbeiOffen = false; diensteOeffnen(); });
 // Urlaub laut Kalender: je Zeitraum [von, bis, Urlaubstage].
 function urlaubOeffnen() {
   if (!D) return;
@@ -551,7 +558,7 @@ $('verbinden').addEventListener('click', async () => {
   catch (e) { toast('Der Link ließ sich nicht teilen.'); }
 });
 $('leiste').addEventListener('click', ev => { const b = ev.target.closest('button[data-seite]'); if (b) seiteZeigen(b.dataset.seite); });
-$('naechster').addEventListener('click', ev => { if (ev.target.closest('#zuDiensten')) diensteOeffnen(); });
+$('naechster').addEventListener('click', ev => { if (ev.target.closest('#zuDiensten')) { vorbeiOffen = false; diensteOeffnen(); } });
 
 $('ab').addEventListener('click', async () => {
   const b = $('ab'); if (b.disabled) return;
