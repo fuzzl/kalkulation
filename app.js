@@ -111,13 +111,13 @@ function ansicht(name) {
   const drin = name === 'inhalt';
   $('leiste').hidden = !drin; $('ab').hidden = !drin; $('plus').hidden = !drin;
 }
-const SEITEN = ['uebersicht', 'dienste', 'finanzen', 'erspartes'];
+const SEITEN = ['uebersicht', 'finanzen', 'erspartes'];
 function seiteZeigen(name) {
   for (const s of SEITEN) $('s-' + s).hidden = s !== name;
   if (name === 'finanzen') finOeffnen();
   if (name === 'erspartes') spOeffnen();
   document.querySelectorAll('#leiste button').forEach(b => b.classList.toggle('aktiv', b.dataset.seite === name));
-  $('titel').textContent = { uebersicht: 'Übersicht', dienste: 'Dienste', finanzen: 'Finanzen', erspartes: 'Erspartes' }[name] || 'Kalkulation';
+  $('titel').textContent = { uebersicht: 'Übersicht', finanzen: 'Finanzen', erspartes: 'Erspartes' }[name] || 'Kalkulation';
   window.scrollTo(0, 0);
 }
 // Kopfzeile bekommt beim Scrollen einen Glas-Hintergrund, wie bei iOS.
@@ -188,24 +188,31 @@ function rufNotiz(f) {
   return (n ? n + ' · ' : '') + 'Rufbereitschaft ' + a + ' bis ' + b + (c ? ', Einsatz ' + c + ' bis ' + e : '');
 }
 
-function dienstKarte(x, i, info, offen) {
-  const w = (v, t) => '<label><input type="radio" name="ein" value="' + v + '"' + ((x.ein || '') === v || (!v && (!x.ein || x.ein === 'Nein')) ? ' checked' : '') + '>' + t + '</label>';
-  return '<div class="d ' + info.lage + (offen ? ' offen' : '') + '" data-i="' + i + '">' +
-    '<div class="kopfzeile"><div class="datum"><span>' + (info.beginn ? WT[info.beginn.getDay()] : '') + '</span><b>' + (info.beginn ? info.beginn.getDate() : '') + '</b></div>' +
-    '<div class="info"><div class="t">' + esc(info.titel) + '</div>' + (info.zeit ? '<div class="z">' + esc(info.zeit) + '</div>' : '') + chips(x) + '</div>' +
-    '<div class="pfeil"><svg><use href="#i-pfeil"/></svg></div></div>' +
-    '<form data-i="' + i + '">' +
-    '<label>Plus- oder Minusstunden</label><input inputmode="decimal" name="plus" placeholder="z. B. 1,5 oder -2" value="' + esc(zahl(x.plus)) + '">' +
-    '<div class="schnell"><button type="button" data-plus="-1">−1</button><button type="button" data-plus="-0.5">−0,5</button><button type="button" data-plus="0.5">+0,5</button><button type="button" data-plus="1">+1</button></div>' +
-    '<label>Eingesprungen</label><div class="wahl">' + w('', 'Nein') + w('Werktag', 'Werktag') + w('Wochenende/Feiertag', 'Wochenende') + '</div>' +
-    '<label>Notiz</label><input name="notiz" value="' + esc(rufLesen(x.notiz).notiz) + '">' + rufHtml(x) +
-    '<button type="submit">Speichern</button></form></div>';
+// ----- Dienste des Monats (Tippen auf „Arbeitszeit“) -----
+function diensteListe(d) {
+  const jahr = Number((String(d.monat).match(/\d{4}/) || [new Date().getFullYear()])[0]);
+  const liste = (d.dienste || []).map((x, i) => ({ x, i, info: dienstInfo(x, jahr) }));
+  return { kommend: liste.filter(e => e.info.lage !== 'vorbei'), vorbei: liste.filter(e => e.info.lage === 'vorbei').reverse() };
+}
+function dienstZeile({ x, i, info }) {
+  return '<div class="r tipp dienst ' + info.lage + '" role="button" tabindex="0" data-dienst="' + i + '"><div class="datum"><span>' + (info.beginn ? WT[info.beginn.getDay()] : '') + '</span><b>' + (info.beginn ? info.beginn.getDate() : '') + '</b></div>' +
+    '<div class="mitte-text"><div>' + esc(info.titel) + '</div>' + (info.zeit ? '<div class="m">' + esc(info.zeit) + '</div>' : '') + chips(x) + '</div><svg><use href="#i-pfeil"/></svg></div>';
+}
+let diensteOffen = false;
+function diensteOeffnen() {
+  if (!D) return;
+  const { kommend, vorbei } = diensteListe(D);
+  const teil = (titel, l) => l.length ? '<div class="titel-klein">' + titel + '</div><div class="liste-k blatt-liste">' + l.map(dienstZeile).join('') + '</div>' : '';
+  blattAuf('Dienste im ' + String(D.monat || '').split(' ')[0],
+    (teil('Heute und demnächst', kommend) + teil('Vorbei', vorbei) || '<p class="st-text">Noch keine Dienste in diesem Monat.</p>') +
+    '<button type="button" class="abbr" data-zu>Fertig</button>', null);
+  diensteOffen = true;
 }
 
 function zeigen(d, alt) {
   D = d;
   ansicht('inhalt');
-  const monatsname = String(d.monat || '').split(' ')[0], jahr = Number((String(d.monat).match(/\d{4}/) || [new Date().getFullYear()])[0]);
+  const monatsname = String(d.monat || '').split(' ')[0];
   $('kopf').textContent = monatsname + ' · Stand ' + d.stand;
   $('status').innerHTML = !alt && !d.ok ? '<div class="status fehler">' + esc(d.ergebnis || 'Noch kein Abgleich') + '</div>' : '';
   punkt(alt ? 'laedt' : d.ok ? 'ok' : 'fehler', alt ? '' : d.ergebnis);
@@ -236,18 +243,9 @@ function zeigen(d, alt) {
   } else { $('urlaub').textContent = d.urlaub; $('urlaub-von').textContent = ''; breite($('urlaub-balken'), 0); $('urlaub-text').textContent = ''; }
   $('urlaub-karte').classList.toggle('tippbar', !!d.urlaubsplan);
 
-  // Dienste
-  const offen = [...document.querySelectorAll('.d.offen')].map(x => x.dataset.i);
-  const liste = (d.dienste || []).map((x, i) => ({ x, i, info: dienstInfo(x, jahr) }));
-  const kommend = liste.filter(e => e.info.lage !== 'vorbei'), vorbei = liste.filter(e => e.info.lage === 'vorbei').reverse();
-  $('dienste-titel').textContent = 'Dienste im ' + monatsname;
-  $('dienste').innerHTML = !liste.length ? '<div class="k leer">Noch keine Dienste in diesem Monat.</div>' :
-    (kommend.length ? '<div class="gruppe">Heute und demnächst</div>' + kommend.map(e => dienstKarte(e.x, e.i, e.info, offen.includes(String(e.i)))).join('') : '') +
-    (vorbei.length ? '<div class="gruppe">Vorbei</div>' + vorbei.map(e => dienstKarte(e.x, e.i, e.info, offen.includes(String(e.i)))).join('') : '');
-
-  const n = kommend[0];
+  const n = diensteListe(d).kommend[0];
   $('naechster').innerHTML = n ? '<div class="titel-klein">' + (n.info.lage === 'heute' ? 'Heute' : 'Nächster Dienst') + '</div>' +
-    '<div class="k naechst" id="zuDiensten"><div class="datum"><span>' + (n.info.beginn ? WT[n.info.beginn.getDay()] : '') + '</span><b>' + (n.info.beginn ? n.info.beginn.getDate() : '') + '</b></div>' +
+    '<div class="k naechst" id="zuDiensten" role="button" tabindex="0"><div class="datum"><span>' + (n.info.beginn ? WT[n.info.beginn.getDay()] : '') + '</span><b>' + (n.info.beginn ? n.info.beginn.getDate() : '') + '</b></div>' +
     '<div class="mitte-text"><div class="t"><b>' + esc(n.info.titel) + '</b></div><div class="u">' + esc(n.info.zeit || n.x.datum) + '</div></div><svg><use href="#i-pfeil"/></svg></div>' : '';
 
   aufgabenZeigen(d);
@@ -284,10 +282,10 @@ $('aufgaben').addEventListener('click', ev => {
   else if (b.dataset.abschliessen !== undefined) abschlussOeffnen(D.abschluss);
 });
 function offenWeg(d, kennung) { if (kennung) d.offen = (d.offen || []).filter(x => x.kennung !== kennung); }
-function offenBearbeiten(x) { dienstBearbeiten(x, false); }
+function offenBearbeiten(x) { dienstBearbeiten(x, ''); }
 function dienstFinden(d, x) { return (d.dienste || []).find(z => x.kennung ? z.kennung === x.kennung : !z.kennung && z.text === x.text && (z.tag || '') === (x.tag || '')); }
-// Plusstunden, Einspringen und Notiz zu einem Dienst. Aus der Stunden-Übersicht geöffnet, geht es danach dorthin zurück.
-function dienstBearbeiten(x, ausStunden) {
+// Plusstunden, Einspringen und Notiz zu einem Dienst. aus = 'stunden' oder 'dienste': Danach geht es dorthin zurück.
+function dienstBearbeiten(x, aus) {
   const ein = x.ein && x.ein !== 'Nein' ? x.ein : '', hat = x.plus !== '' && x.plus !== undefined;
   const w = (v, t) => '<label><input type="radio" name="ein" value="' + v + '"' + (ein === v ? ' checked' : '') + '>' + t + '</label>';
   const senden = (plus, notiz, einNeu, text) => {
@@ -299,15 +297,15 @@ function dienstBearbeiten(x, ausStunden) {
       if (!x.kennung && plus === '' && !notiz && !einNeu && (y.pause === '' || y.pause === undefined)) d.dienste.splice(d.dienste.indexOf(y), 1);
       stundenRechnen(d);
     });
-    if (ausStunden) stundenOeffnen();
+    if (aus) (aus === 'dienste' ? diensteOeffnen : stundenOeffnen)();
   };
   blattAuf((dienstTitel(x.text) || 'Zusätzlicher Tag') + ' · ' + x.datum,
     '<div class="hinweis-fest">' + (x.text ? esc(x.text) + ' · ' : '') + 'Pause ' + esc(x.pause === '' || x.pause === undefined ? '0' : zahl(x.pause)) + ' Std.' + '</div>' +
     '<label for="o-plus">Plus- oder Minusstunden</label><input id="o-plus" inputmode="decimal" name="plus" autocomplete="off" placeholder="z. B. 1,5 oder -2" value="' + esc(zahl(x.plus)) + '">' + SCHNELL +
     '<label>Eingesprungen</label><div class="wahl">' + w('', 'Nein') + w('Werktag', 'Werktag') + w('Wochenende/Feiertag', 'Wochenende') + '</div>' +
     '<label for="o-notiz">Notiz</label><input id="o-notiz" name="notiz" maxlength="200" autocomplete="off" value="' + esc(rufLesen(x.notiz).notiz) + '">' + rufHtml(x) +
-    '<div class="knoepfe"><button type="button" class="abbr" ' + (ausStunden ? 'data-stunden>Zurück' : 'data-zu>Abbrechen') + '</button><button type="submit">Speichern</button></div>' +
-    (ausStunden && hat ? '<button type="button" class="loeschen" data-leeren>Stunden entfernen</button>' : ''),
+    '<div class="knoepfe"><button type="button" class="abbr" ' + (aus ? 'data-' + aus + '>Zurück' : 'data-zu>Abbrechen') + '</button><button type="submit">Speichern</button></div>' +
+    (aus && hat ? '<button type="button" class="loeschen" data-leeren>Stunden entfernen</button>' : ''),
     knopf => {
       const f = $('blatt-form'), plus = f.plus.value.trim();
       if (plus && isNaN(zahlAus(plus))) { toast('Bitte bei den Stunden eine Zahl eintragen.'); return; }
@@ -360,8 +358,9 @@ function stundenOeffnen() {
     zettelSpeichern);
   stundenOffen = true;
 }
-// Kommt eine neue Antwort von der Tabelle, frischt sich die offene Übersicht auf, außer man tippt gerade.
+// Kommt eine neue Antwort von der Tabelle, frischt sich die offene Liste oder Übersicht auf, außer man tippt gerade.
 function stundenAuffrischen() {
+  if (diensteOffen && !$('blatt').hidden) { const y = $('blatt').scrollTop; diensteOeffnen(); $('blatt').scrollTop = y; return; }
   if (!stundenOffen || $('blatt').hidden) return;
   const f = $('st-ist'); if (!f || f.value !== f.defaultValue || document.activeElement === f) return;
   const y = $('blatt').scrollTop; stundenOeffnen(); $('blatt').scrollTop = y;
@@ -399,6 +398,7 @@ function andererTag() {
     });
 }
 $('ueb-karte').addEventListener('click', stundenOeffnen);
+$('az-karte').addEventListener('click', diensteOeffnen);
 // Urlaub laut Kalender: je Zeitraum [von, bis, Urlaubstage].
 function urlaubOeffnen() {
   if (!D) return;
@@ -419,9 +419,11 @@ function urlaubOeffnen() {
 }
 $('urlaub-karte').addEventListener('click', urlaubOeffnen);
 $('blatt-form').addEventListener('click', ev => {
-  const e = ev.target.closest('[data-eintrag],[data-neu],[data-anderer],[data-stunden]');
+  const e = ev.target.closest('[data-eintrag],[data-neu],[data-anderer],[data-stunden],[data-dienst],[data-dienste]');
   if (!e) return;
-  if (e.dataset.eintrag !== undefined) dienstBearbeiten(D.dienste[Number(e.dataset.eintrag)], true);
+  if (e.dataset.eintrag !== undefined) dienstBearbeiten(D.dienste[Number(e.dataset.eintrag)], 'stunden');
+  else if (e.dataset.dienst !== undefined) dienstBearbeiten(D.dienste[Number(e.dataset.dienst)], 'dienste');
+  else if (e.dataset.dienste !== undefined) diensteOeffnen();
   else if (e.dataset.neu !== undefined) stundenNeu();
   else if (e.dataset.anderer !== undefined) andererTag();
   else stundenOeffnen();
@@ -528,34 +530,7 @@ $('linkForm').addEventListener('submit', ev => {
 });
 
 $('leiste').addEventListener('click', ev => { const b = ev.target.closest('button[data-seite]'); if (b) seiteZeigen(b.dataset.seite); });
-$('naechster').addEventListener('click', ev => {
-  if (!ev.target.closest('#zuDiensten')) return;
-  seiteZeigen('dienste');
-  const k = $('dienste').querySelector('.d:not(.vorbei)'); if (k) k.scrollIntoView({ block: 'center' });
-});
-
-$('dienste').addEventListener('click', ev => {
-  const s = ev.target.closest('button[data-plus]');
-  if (s) {
-    const inp = s.form.plus, alt = zahlAus(inp.value), neu = Math.round(((isNaN(alt) ? 0 : alt) + Number(s.dataset.plus)) * 100) / 100;
-    inp.value = neu === 0 ? '' : zahl(neu); return;
-  }
-  const k = ev.target.closest('.kopfzeile');
-  if (k) k.parentElement.classList.toggle('offen');
-});
-$('dienste').addEventListener('submit', ev => {
-  ev.preventDefault();
-  const f = ev.target, i = Number(f.dataset.i), x = D.dienste[i];
-  const plus = f.plus.value.trim(), ein = f.ein.value;
-  if (plus && isNaN(zahlAus(plus))) { toast('Bitte bei den Stunden eine Zahl eintragen.'); return; }
-  const notiz = rufNotiz(f);
-  if (notiz === null) return;
-  f.parentElement.classList.remove('offen');
-  sofort('dienst', 'speichern', { kennung: x.kennung, text: x.text, tag: x.tag || '', plus, notiz, ein }, 'Gespeichert', d => {
-    const y = d.dienste[i]; y.plus = plus === '' ? '' : zahlAus(plus); y.notiz = notiz; y.ein = ein;
-    offenWeg(d, x.kennung); stundenRechnen(d);
-  });
-});
+$('naechster').addEventListener('click', ev => { if (ev.target.closest('#zuDiensten')) diensteOeffnen(); });
 
 $('ab').addEventListener('click', async () => {
   const b = $('ab'); if (b.disabled) return;
@@ -1058,12 +1033,12 @@ function ausLoeschen(id) { ausSenden({ modus: 'loeschen', id }, 'Ausgabe gelösc
 // ----- Bearbeiten-Blatt -----
 let blattSenden = null;
 function blattAuf(titel, html, senden) {
-  stundenOffen = false;
+  stundenOffen = diensteOffen = false;
   $('blatt-titel').textContent = titel; $('blatt-form').innerHTML = html; blattSenden = senden;
   $('blatt').hidden = false; $('blatt-hg').hidden = false;
   const erstes = $('blatt-form').querySelector('input:not([type=radio]):not([readonly]):not([data-ruhig])'); if (erstes && !erstes.value) setTimeout(() => erstes.focus(), 250);
 }
-function blattZu() { $('blatt').hidden = true; $('blatt-hg').hidden = true; blattSenden = null; stundenOffen = false; }
+function blattZu() { $('blatt').hidden = true; $('blatt-hg').hidden = true; blattSenden = null; stundenOffen = diensteOffen = false; }
 
 function opt(liste, wert) { return (liste.includes(wert) || !wert ? liste : [...liste, wert]).map(v => '<option value="' + esc(v) + '"' + (v === wert ? ' selected' : '') + '>' + esc(v || '–') + '</option>').join(''); }
 // Ohne Datumsfeld nennt „Abgebucht“ bei seltenen Zahlungen die Monate, sonst die Lage im Monat.

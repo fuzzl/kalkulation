@@ -90,29 +90,14 @@ h2{font-size:20px;margin:0 0 6px}
 .naechst svg{color:var(--leise);width:18px;height:18px}
 
 /* Dienste */
-.gruppe{font-size:13px;font-weight:600;color:var(--leise);margin:18px 4px 8px;text-transform:uppercase;letter-spacing:.04em}
-.gruppe:first-child{margin-top:0}
-.d{background:var(--karte);border-radius:var(--r);margin-bottom:10px;box-shadow:var(--schatten);overflow:hidden}
-.d .kopfzeile{display:flex;gap:14px;align-items:center;padding:12px 14px;cursor:pointer}
 .datum{width:48px;flex:none;text-align:center;border-radius:12px;padding:6px 0;background:var(--feld)}
 .datum b{display:block;font-size:20px;line-height:1.1}
 .datum span{display:block;font-size:11px;font-weight:600;color:var(--leise);text-transform:uppercase}
-.d.heute .datum{background:var(--gruen);color:#fff}
-.d.heute .datum span{color:#d6ebe0}
-.d.vorbei .kopfzeile{opacity:.75}
-.d .info{flex:1;min-width:0}
-.d .t{font-weight:600;font-size:15px}
-.d .z{font-size:13px;color:var(--leise);margin-top:2px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .chip{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--feld);color:var(--leise)}
 .chip.plus{background:var(--gruen-hell);color:var(--gruen-text)}
 .chip.minus{background:var(--rot-hell);color:var(--rot)}
 .chip.ein{background:var(--gelb-hell);color:var(--gelb-text)}
-.d .pfeil{color:var(--leise);transition:transform .2s}
-.d .pfeil svg{width:18px;height:18px}
-.d.offen .pfeil{transform:rotate(90deg)}
-.d form{display:none;padding:0 14px 14px;border-top:1px solid var(--linie)}
-.d.offen form{display:block}
 .schnell{display:flex;gap:6px;margin-top:8px}
 .schnell button{margin:0;padding:8px 0;font-size:14px;background:var(--feld);color:var(--text);font-weight:600;border-radius:10px}
 .wahl{display:flex;background:var(--feld);border-radius:12px;padding:3px;gap:3px}
@@ -301,9 +286,8 @@ nav button.aktiv{background:var(--feld);color:var(--gruen-text)}
 .grid{gap:12px}
 .status{border-radius:16px;box-shadow:none;font-size:14px}
 .hinw{border-radius:16px}
-.titel-klein,.gruppe{font-size:20px;font-weight:700;color:var(--text);text-transform:none;letter-spacing:-.01em;margin:26px 4px 10px}
+.titel-klein{font-size:20px;font-weight:700;color:var(--text);text-transform:none;letter-spacing:-.01em;margin:26px 4px 10px}
 .titel-klein.zeile-sb span:last-child{font-size:15px;font-weight:600;color:var(--leise)}
-.gruppe:first-child{margin-top:4px}
 .abschnitt{font-size:22px}
 
 /* Große Karten (Auszahlung, Erspartes, Depot) */
@@ -324,12 +308,7 @@ nav button.aktiv{background:var(--feld);color:var(--gruen-text)}
 .chip,.pille{font-weight:600}
 
 /* Dienste */
-.d .kopfzeile{padding:14px 16px}
-.d .t{font-size:17px}
-.d .z{font-size:15px}
 .datum{border-radius:14px;background:var(--feld)}
-.d.heute .datum{background:var(--gruen-text)}
-.d form{border-top:.5px solid var(--linie);padding:0 16px 16px}
 .schnell button{border-radius:999px;color:var(--gruen-text)}
 
 /* Formulare und Knöpfe */
@@ -440,10 +419,10 @@ header p.unterzeile{display:flex;align-items:center;gap:7px}
 
 
 /* Stunden-Übersicht */
-#ueb-karte .weiter,#urlaub-karte .weiter{display:none;flex:none;width:16px;height:16px;color:var(--leise);align-self:center}
-#ueb-karte.tippbar,#urlaub-karte.tippbar{cursor:pointer}
-#ueb-karte.tippbar .weiter,#urlaub-karte.tippbar .weiter{display:block}
-#urlaub-karte .zeile-sb .u{margin-left:auto}
+#ueb-karte .weiter,#urlaub-karte .weiter,#az-karte .weiter{display:none;flex:none;width:16px;height:16px;color:var(--leise);align-self:center}
+#ueb-karte.tippbar,#urlaub-karte.tippbar,#az-karte{cursor:pointer}
+#ueb-karte.tippbar .weiter,#urlaub-karte.tippbar .weiter,#az-karte .weiter{display:block}
+#urlaub-karte .zeile-sb .u,#az-karte .zeile-sb .u{margin-left:auto}
 .blatt-liste .tipp{cursor:pointer}
 .blatt-liste .tipp svg{width:16px;height:16px;flex:none;color:var(--leise)}
 .blatt-liste .tipp .mitte-text{flex:1;min-width:0}
@@ -534,3 +513,9 @@ header p{font-size:14px}
 #blatt .geld-feld button{flex:none;width:56px;margin:0;padding:0;border-radius:16px;background:var(--eingabe);color:var(--gruen-text);font-size:24px;font-weight:500}
 /* Beim Wischen zwischen den Reitern ragt nichts seitlich heraus */
 main.wechselt{overflow-x:clip}
+/* Dienste des Monats hinter „Arbeitszeit“ */
+.blatt-liste .dienst{gap:12px;padding:10px 0}
+.dienst.heute .datum{background:var(--gruen-text);color:#fff}
+.dienst.heute .datum span{color:#fff}
+.blatt-liste .dienst.vorbei{opacity:1}
+.dienst.vorbei .mitte-text>div:first-child{color:var(--leise)}
