@@ -681,7 +681,7 @@ function wischBereich(bereich, loeschen) {
 // Die Seite folgt dem Finger. Nach links auf einem Posten bleibt Löschen, und Leisten, die selbst seitlich scrollen, behalten ihre Geste.
 (() => {
   const haupt = document.querySelector('main'), ruhig = matchMedia('(prefers-reduced-motion: reduce)');
-  let el = null, i = 0, x0 = 0, y0 = 0, t0 = 0, dx = 0, zieht = false, posten = false, sperre = 0, laeuft = false;
+  let el = null, i = 0, x0 = 0, y0 = 0, t0 = 0, dx = 0, zieht = false, posten = false, sperre = 0, laeuftBis = 0;
   const schieben = (e, x, dauer) => { e.style.transition = dauer ? 'transform ' + dauer + 'ms cubic-bezier(.2,.8,.2,1)' : 'none'; e.style.transform = x ? 'translateX(' + x + 'px)' : ''; };
   const fertig = e => { e.style.transition = e.style.transform = ''; };
   const rollt = z => { for (; z && z !== haupt; z = z.parentElement) if (z.scrollWidth > z.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(z).overflowX)) return true; return false; };
@@ -691,9 +691,9 @@ function wischBereich(bereich, loeschen) {
     if (!zieht) return;
     sperre = Date.now();
     const genug = ev.type === 'touchend' && ziel && !e.hidden && (Math.abs(dx) > weit * 0.28 || (Math.abs(dx) > 40 && Date.now() - t0 < 260));
-    const zu = () => { haupt.classList.remove('wechselt'); laeuft = false; };
+    const zu = () => { haupt.classList.remove('wechselt'); laeuftBis = 0; };
     if (ruhig.matches || e.hidden) { fertig(e); zu(); if (genug) seiteZeigen(ziel); return; }
-    laeuft = true;
+    laeuftBis = Date.now() + 700;   // läuft von selbst ab, damit nichts dauerhaft gesperrt bleibt
     if (!genug) { schieben(e, 0, 220); setTimeout(() => { fertig(e); zu(); }, 230); return; }
     const seite = dx < 0 ? 1 : -1;
     schieben(e, -seite * weit, 140);
@@ -704,18 +704,24 @@ function wischBereich(bereich, loeschen) {
       setTimeout(() => { fertig(n); zu(); }, 250);
     }, 140);
   };
-  haupt.addEventListener('touchstart', ev => {
+  // Am ganzen Fenster, damit auch der leere Bereich unter kurzen Seiten reagiert.
+  document.addEventListener('touchstart', ev => {
     ende({ type: 'touchcancel' });   // zweiter Finger: Seite wieder gerade rücken
     const t = ev.touches[0], z = ev.target;
-    if (laeuft || ev.touches.length !== 1 || $('inhalt').hidden || wischOffen || t.clientX < 24 || t.clientX > innerWidth - 24) return;   // am Rand gehört die Geste dem iPhone
+    if (!haupt.contains(z) && z !== document.body && z !== document.documentElement) return;
+    // Ein aufgewischter Posten geht zu, sobald man woanders hintippt. Wurde er inzwischen neu gezeichnet, zählt er nicht mehr.
+    if (wischOffen && !wischOffen.contains(z)) { if (wischOffen.isConnected) { wischSchliessen(wischOffen); wischSperre = Date.now(); } else wischOffen = null; }
+    if (Date.now() < laeuftBis || ev.touches.length !== 1 || $('inhalt').hidden || !$('blatt').hidden || wischOffen || t.clientX < 24 || t.clientX > innerWidth - 24) return;   // am Rand gehört die Geste dem iPhone
     if (z.closest('input, select, textarea, .wisch-knopf') || rollt(z)) return;
     i = SEITEN.findIndex(s => !$('s-' + s).hidden);
     if (i < 0) return;
     el = $('s-' + SEITEN[i]); posten = !!z.closest('.wisch'); x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); dx = 0; zieht = false;
     // Direkt am Ziel, damit das Ende auch ankommt, wenn die Seite währenddessen neu gezeichnet wird.
     for (const n of ['touchend', 'touchcancel']) z.addEventListener(n, ende, { once: true });
+    z.addEventListener('touchmove', bewegen, { passive: false });
   }, { capture: true, passive: true });
-  haupt.addEventListener('touchmove', ev => {
+  document.addEventListener('touchmove', ev => bewegen(ev), { capture: true, passive: false });
+  function bewegen(ev) {
     if (!el) return;
     const mx = ev.touches[0].clientX - x0, my = ev.touches[0].clientY - y0;
     if (!zieht) {
@@ -726,7 +732,7 @@ function wischBereich(bereich, loeschen) {
     ev.preventDefault();
     dx = mx;
     schieben(el, SEITEN[i + (dx < 0 ? 1 : -1)] ? dx : dx * 0.22, 0);   // am ersten und letzten Reiter nur ein Stück, wie ein Gummiband
-  }, { capture: true, passive: false });
+  }
   haupt.addEventListener('click', ev => { if (Date.now() - sperre < 350) { ev.stopPropagation(); ev.preventDefault(); } }, true);
 })();
 
