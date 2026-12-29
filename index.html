@@ -45,9 +45,9 @@
   <section id="start" class="mitte" hidden>
     <div class="symbol"><svg><use href="#i-link"/></svg></div>
     <h2>Handy-App verbinden</h2>
-    <p class="text">Wähle in deiner Tabelle <b>Kalkulation › Handy-App einrichten</b> und öffne den angezeigten Link auf diesem Handy.</p>
+    <p class="text">Tippe auf einem verbundenen Handy ganz unten bei „Finanzen“ auf <b>Weiteres Handy verbinden</b>. Oder nimm den Link aus deiner Tabelle: Blatt <b>Einstellungen</b>, Zeile <b>Handy-Ansicht</b>.</p>
     <form id="linkForm" class="k">
-      <label for="link">Oder den Link hier einfügen</label>
+      <label for="link">Link hier einfügen</label>
       <input id="link" type="url" inputmode="url" autocomplete="off" placeholder="https://…" required>
       <button type="submit">Verbinden</button>
       <p class="fehlertext" id="linkFehler"></p>
@@ -62,9 +62,11 @@
       <input type="text" name="username" value="Kalkulation" autocomplete="username" hidden>
       <label for="pw">Passwort</label>
       <input id="pw" type="password" autocomplete="current-password" required>
+      <label class="pw-zeigen"><input type="checkbox" id="pw-zeigen"> Passwort anzeigen</label>
       <button type="submit" id="loginBtn">Entsperren</button>
       <p class="fehlertext" id="loginFehler"></p>
     </form>
+    <button class="leise neutral" id="neuerLink" type="button">Neuen Link einfügen</button>
   </section>
 
   <section id="inhalt" hidden>
@@ -89,6 +91,7 @@
       <div id="fin-kalender"></div>
       <p class="fuss">Änderungen gelten sofort auch in Google Sheets. Jede Änderung steht im Blatt „Verlauf“.</p>
       <div id="fin-wer"></div>
+      <button class="leise neutral" id="verbinden" type="button">Weiteres Handy verbinden</button>
       <button class="leise" id="abmelden" type="button">Auf diesem Handy abmelden</button>
       <p class="fuss">Verschlüsselt mit deinem Passwort.</p>
     </div>

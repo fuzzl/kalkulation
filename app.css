@@ -524,3 +524,9 @@ nav button{position:relative}
 #arbeit-offen{position:absolute;top:6px;left:calc(50% + 11px);width:8px;height:8px;border-radius:50%;background:var(--rot)}
 #fin-wer .wer-hier{margin-bottom:0}
 #abmelden{margin-top:4px}
+
+/* Anmelden und weiteres Handy verbinden */
+button.leise.neutral{color:var(--leise)}
+#verbinden{margin-top:4px}
+.pw-zeigen{display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:14px}
+.pw-zeigen input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--gruen-text)}

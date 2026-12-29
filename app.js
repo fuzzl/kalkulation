@@ -9,21 +9,25 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const SPEICHER = 'kalkulation.v1';
 
 // ---------- Verbindungsdaten aus dem Link (#e=…&s=…&r=…) ----------
-function verbindungLesen(hash) {
-  const h = new URLSearchParams((hash === undefined ? location.hash : hash).replace(/^#/, ''));
-  let v = null;
-  try { v = JSON.parse(localStorage.getItem(SPEICHER + '.verbindung')); } catch (e) {}
-  const e = h.get('e'), s = h.get('s'), r = Number(h.get('r'));
-  if (e && s && /^[A-Za-z0-9_-]{20,200}$/.test(e) && /^[A-Za-z0-9_-]{16,64}$/.test(s) && r >= 1000 && r <= 1000000) {
-    if (!v || v.e !== e || v.s !== s || v.r !== r) {
-      v = { e, s, r };
-      localStorage.setItem(SPEICHER + '.verbindung', JSON.stringify(v));
-      localStorage.removeItem(SPEICHER + '.schluessel');
-      localStorage.removeItem(SPEICHER + '.daten');
-    }
-  }
-  return v;
+// Ein altes App-Symbol bringt bei jedem Start seinen alten Link mit. Ersetzte Links merkt sich die App deshalb und übergeht sie,
+// außer man fügt sie selbst ein (dann ist hash angegeben).
+function linkTeile(hash) {
+  const h = new URLSearchParams(hash.replace(/^#/, '')), e = h.get('e'), s = h.get('s'), r = Number(h.get('r'));
+  return e && s && /^[A-Za-z0-9_-]{20,200}$/.test(e) && /^[A-Za-z0-9_-]{16,64}$/.test(s) && r >= 1000 && r <= 1000000 ? { e, s, r } : null;
 }
+function gemerkt(name) { try { return JSON.parse(localStorage.getItem(SPEICHER + name)); } catch (e) { return null; } }
+function verbindungLesen(hash) {
+  const v = gemerkt('.verbindung'), neu = linkTeile(hash === undefined ? location.hash : hash), alte = gemerkt('.alteLinks') || [];
+  if (!neu) return hash === undefined ? v : null;
+  if (v && v.e === neu.e && v.s === neu.s && v.r === neu.r) return v;
+  if (v && hash === undefined && alte.includes(neu.s)) return v;
+  if (v) localStorage.setItem(SPEICHER + '.alteLinks', JSON.stringify(alte.filter(s => s !== neu.s && s !== v.s).concat(v.s).slice(-20)));
+  localStorage.setItem(SPEICHER + '.verbindung', JSON.stringify(neu));
+  for (const x of ['.schluessel', '.daten', '.fin', '.spar']) localStorage.removeItem(SPEICHER + x);
+  return neu;
+}
+// Neuer Link in einem schon offenen Fenster: Der Browser lädt dann nicht von selbst neu.
+window.addEventListener('hashchange', () => { if (linkTeile(location.hash)) location.reload(); });
 
 // ---------- Hilfen für Bytes ----------
 function b64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
@@ -522,19 +526,29 @@ $('loginForm').addEventListener('submit', async ev => {
     $('pw').value = '';
   } catch (e) {
     S = null;
-    $('loginFehler').textContent = e instanceof Gesperrt ? 'Das Passwort stimmt nicht.' : e.message;
+    $('loginFehler').textContent = e instanceof Gesperrt ? 'Passwort und Link passen nicht zusammen. Prüfe das Passwort. Stimmt es, ist der Link auf diesem Handy veraltet.' : e.message;
   } finally { b.disabled = false; b.textContent = 'Entsperren'; }
 });
 
 $('linkForm').addEventListener('submit', ev => {
   ev.preventDefault();
   const t = $('link').value.trim(), i = t.indexOf('#');
-  V = i >= 0 ? verbindungLesen(t.slice(i)) : null;
-  if (!V) { $('linkFehler').textContent = 'Das ist nicht der Link aus „Handy-App einrichten“.'; return; }
-  $('linkFehler').textContent = '';
+  const v = i >= 0 ? verbindungLesen(t.slice(i)) : null;
+  if (!v) { $('linkFehler').textContent = 'Das ist nicht der vollständige Link. Er enthält ein # und steht in der Tabelle unter „Einstellungen“ bei „Handy-Ansicht“.'; return; }
+  V = v; $('link').value = ''; $('linkFehler').textContent = ''; $('loginFehler').textContent = '';
   ansicht('login');
 });
 
+$('neuerLink').addEventListener('click', () => { ansicht('start'); $('link').focus(); });
+$('pw-zeigen').addEventListener('change', ev => { $('pw').type = ev.target.checked ? 'text' : 'password'; });
+$('verbinden').addEventListener('click', async () => {
+  if (!V) return;
+  const url = location.origin + location.pathname + '#e=' + V.e + '&s=' + V.s + '&r=' + V.r;
+  try {
+    if (navigator.share) await navigator.share({ title: 'Kalkulation', url });
+    else { await navigator.clipboard.writeText(url); toast('Link kopiert'); }
+  } catch (e) { if (e.name !== 'AbortError') toast('Der Link ließ sich nicht teilen.'); }
+});
 $('leiste').addEventListener('click', ev => { const b = ev.target.closest('button[data-seite]'); if (b) seiteZeigen(b.dataset.seite); });
 $('naechster').addEventListener('click', ev => { if (ev.target.closest('#zuDiensten')) diensteOeffnen(); });
 
