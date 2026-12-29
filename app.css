@@ -528,3 +528,7 @@ header p{font-size:14px}
 .bud .dazu span{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;background:var(--gruen);color:#fff}
 .bud .dazu svg{width:14px;height:14px;display:block}
 .bud button.dazu:active{opacity:.5}
+/* Kassensturz beim Monatsstart */
+.geld-feld{display:flex;gap:8px;align-items:stretch}
+.geld-feld input{flex:1;min-width:0}
+#blatt .geld-feld button{flex:none;width:56px;margin:0;padding:0;border-radius:16px;background:var(--eingabe);color:var(--gruen-text);font-size:24px;font-weight:500}

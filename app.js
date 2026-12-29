@@ -710,7 +710,7 @@ function postenMeta(k, p) {
   if (p.konto) t.push(p.konto);
   if (p.ab) t.push(p.ab);
   if (p.topf) t.push('aus Erspartes');
-  else if (p.fest) t.push(istGehalt(k, p) ? 'Gehalt für ' + monatName(F.finMonat.monat) : 'wird berechnet');
+  else if (p.fest) t.push(istGehalt(k, p) ? 'Gehalt aus ' + monatName(monatPlus(F.finMonat.monat, -1)) : 'wird berechnet');
   return t.join(' · ');
 }
 
@@ -852,7 +852,7 @@ function ausgabenZeigen(f, alt) {
     '<button type="button" data-ausgabe>+ Ausgabe eintragen</button>';
   // Jedes Budget lässt sich aufklappen und zeigt seine Ausgaben. Was keinem Budget mehr gehört, steht am Ende.
   const namen = r.budgets.map(b => b.name), ohne = liste.filter(a => !namen.includes(a.budget)), kopf = (rechts, unten, balken, name) => '<div class="r" role="button" tabindex="0" data-auf><div class="info"><div class="zeile-sb"><span>' + esc(name) + '</span>' + rechts + '</div>' + balken + '<div class="m">' + esc(unten) + '</div></div><div class="pfeil"><svg><use href="#i-pfeil"/></svg></div></div>';
-  const eintraege = l => l.map(a => wischHuelle(!!a.id, '<div class="' + (a.id ? 'wisch-vorn ' : '') + 'posten' + (a.id ? '' : ' fest') + '" data-a="' + esc(a.id) + '"><div class="info"><div class="n">' + esc(a.tag.slice(8) + '.' + a.tag.slice(5, 7) + '. · ' + a.person) + '</div>' +
+  const eintraege = l => l.map(x => /^u/.test(x.id) ? Object.assign({}, x, { id: '' }) : x).map(a => wischHuelle(!!a.id, '<div class="' + (a.id ? 'wisch-vorn ' : '') + 'posten' + (a.id ? '' : ' fest') + '" data-a="' + esc(a.id) + '"><div class="info"><div class="n">' + esc(a.tag.slice(8) + '.' + a.tag.slice(5, 7) + '. · ' + a.person) + '</div>' +
     (a.notiz ? '<div class="m">' + esc(a.notiz) + '</div>' : '') + '</div><div class="b">' + esc(euro(a.betrag)) + '</div></div>')).join('');
   const block = (name, oben, l, neu) => '<div class="bud' + (budOffen.has(name) ? ' offen' : '') + '" data-bud="' + esc(name) + '">' + oben + '<div class="kat-inhalt">' + eintraege(l) +
     (neu ? '<button type="button" class="dazu" data-budget="' + esc(name) + '"><span><svg><use href="#i-plus"/></svg></span>Ausgabe hinzufügen</button>' : '') + '</div></div>';
@@ -870,8 +870,11 @@ function ausgabenZeigen(f, alt) {
 function einListe(f) { return monatDa(f) && f.ausgabenMonat.einnahmen || []; }
 function einSumme(f) { return einListe(f).reduce((s, e) => s + e.betrag, 0); }
 function einZeilen(f) {
-  return einListe(f).map(e => wischHuelle(!!e.id, '<div class="' + (e.id ? 'wisch-vorn ' : '') + 'posten' + (e.id ? '' : ' fest') + '" data-e="' + esc(e.id) + '"><div class="info"><div class="n">' + esc(e.name || 'Einnahme') + '</div><div class="m">' +
-    esc(['einmalig', e.tag.slice(8) + '.' + e.tag.slice(5, 7) + '.', e.person, e.notiz].filter(Boolean).join(' · ')) + '</div></div><div class="b">' + esc(euro(e.betrag)) + '</div></div>')).join('');
+  return einListe(f).map(e => {
+    const auf = /^e/.test(e.id);   // der Übertrag gehört zum Monatsstart und bleibt fest
+    return wischHuelle(auf, '<div class="' + (auf ? 'wisch-vorn ' : '') + 'posten' + (auf ? '' : ' fest') + '" data-e="' + esc(auf ? e.id : '') + '"><div class="info"><div class="n">' + esc(e.name || 'Einnahme') + '</div><div class="m">' +
+      esc((/^u/.test(e.id) ? ['beim Monatsstart eingetragen'] : ['einmalig', e.tag.slice(8) + '.' + e.tag.slice(5, 7) + '.', e.person, e.notiz]).filter(Boolean).join(' · ')) + '</div></div><div class="b' + (e.betrag < 0 ? ' minus' : '') + '">' + esc(euro(e.betrag)) + '</div></div>');
+  }).join('');
 }
 function einnahmeBlatt(e) {
   const jetzt = new Date(), neu = !e, frueh = isoTag(new Date(jetzt.getFullYear(), jetzt.getMonth() - 1, 1));
@@ -916,21 +919,41 @@ function monatBlatt() {
   const zeile = (l, w) => '<div class="r"><span>' + esc(l) + '</span><b>' + esc(w) + '</b></div>';
   const zurueck = m.zurueck ? '<button type="button" class="leise wer-hier" data-zurueck>Zurück zu ' + esc(monatName(m.zurueck)) + '</button>' : '';
   const wechseln = (ziel, text, lokal) => finSofort('monat', { monat: ziel, wer: person() }, text, lokal);
-  blattAuf(m.weiter ? monatName(m.weiter.monat) + ' starten' : monatName(m.monat),
-    m.weiter ? '<p class="text klein abstand">Alle Budgets beginnen wieder bei 0. Was ihr ab jetzt eintragt, zählt zum ' + esc(monatName(m.weiter.monat)) + '. Das gilt auf beiden Handys.</p>' +
-      '<div class="liste-k blatt-liste">' + zeile('Einkommen ' + monatName(m.weiter.monat), euro(F.einkommen + d)) + zeile('Noch frei zu Beginn', euro(F.frei + d)) + '</div>' +
-      '<div class="knoepfe"><button type="button" class="abbr" data-zu>Abbrechen</button><button type="submit">Starten</button></div>' + zurueck
-      : '<p class="text klein abstand">Der ' + esc(monatName(monatDanach(m.monat))) + ' lässt sich ab dem 1. ' + esc(monatName(m.monat)) + ' starten.</p>' + zurueck,
-    m.weiter ? () => wechseln(m.weiter.monat, monatName(m.weiter.monat) + ' gestartet', x => {
-      const kk = x.kategorien.find(y => y.art === 'einkommen'), z = kk && kk.posten.find(y => y.fest && y.name === m.name);
-      if (z) { finDelta(x, kk, d); z.betrag = z.proMonat = m.weiter.netto; }
-      Object.assign(x.ausgabenMonat, { monat: m.weiter.monat, ab: isoTag(new Date()), liste: [], einnahmen: [] });
-      x.finMonat = { monat: m.weiter.monat, name: m.name, weiter: null, zurueck: '' };
-    }) : null);
+  if (!m.weiter) blattAuf(monatName(m.monat), '<p class="text klein abstand">Der ' + esc(monatName(monatPlus(m.monat, 1))) + ' lässt sich ab dem 1. ' + esc(monatName(m.monat)) + ' starten.</p>' + zurueck, null);
+  else {
+    // Laut Tabelle müssten der Rest vom alten Monat und das neue Einkommen da sein. Was fehlt, sind unbestimmte Ausgaben.
+    const neu = monatName(m.weiter.monat), alt = monatName(m.monat), einkommen = F.einkommen + d, laut = Math.round((ausRechnen(F).frei + einkommen) * 100) / 100, fest = F.einkommen - F.frei;
+    const lesen = () => { const n = zahlAus($('blatt-form').geld.value); return Math.abs(n) <= 1e6 ? Math.round(n * 100) / 100 : NaN; };
+    const uebrig = n => { const x = Math.round((n - einkommen) * 100) / 100; return m.erster ? Math.max(0, x) : x; };
+    const rechnen = () => {
+      const n = lesen(), da = !isNaN(n), fehlt = da ? Math.round((laut - n) * 100) / 100 : 0, frei = (m.erster ? Math.max(n, einkommen) : n) - fest;
+      $('geld-rechnung').innerHTML = (m.erster ? zeile('Einkommen ' + neu, euro(einkommen)) + zeile('Übertrag aus ' + alt, da ? euro(uebrig(n)) : '–') : zeile('Laut Tabelle', euro(laut)) + zeile(fehlt < 0 ? 'Mehr da als gedacht' : 'Unbestimmte Ausgaben ' + alt, da ? euro(Math.abs(fehlt)) : '–')) +
+        '<div class="r gesamt"><span>Noch frei im ' + esc(neu) + '</span><b' + (da && frei < 0 ? ' class="minus"' : '') + '>' + esc(da ? euro(frei) : '–') + '</b></div>';
+    };
+    blattAuf(neu + ' starten',
+      '<label for="m-geld">Wie viel Geld habt ihr jetzt?</label><div class="geld-feld"><input id="m-geld" name="geld" class="gross" inputmode="decimal" autocomplete="off" placeholder="' + esc(zahl(laut.toFixed(2))) + '"><button type="button" data-minus aria-label="Plus oder Minus">±</button></div>' +
+      '<p class="text klein abstand">Mit dem neuen Gehalt, bevor die festen Kosten für ' + esc(neu) + ' abgehen. Danach beginnen alle Budgets wieder bei 0, auf beiden Handys.' + (m.erster ? ' Beim ersten Start zählt kein Minus.' : '') + '</p>' +
+      '<div class="liste-k blatt-liste" id="geld-rechnung"></div>' +
+      '<div class="knoepfe"><button type="button" class="abbr" data-zu>Abbrechen</button><button type="submit">Starten</button></div>' + zurueck,
+      () => {
+        const n = lesen(), uebertrag = uebrig(n);
+        if (isNaN(n)) { toast('Bitte eintragen, wie viel Geld ihr habt.'); return; }
+        finSofort('monat', { monat: m.weiter.monat, geld: String(n), wer: person() }, neu + ' gestartet', x => {
+          const kk = x.kategorien.find(y => y.art === 'einkommen'), q = kk && kk.posten.find(y => y.fest && y.name === m.name), tag = isoTag(new Date());
+          if (q) { finDelta(x, kk, d); q.betrag = q.proMonat = m.weiter.netto; }
+          Object.assign(x.ausgabenMonat, { monat: m.weiter.monat, ab: tag, liste: [], einnahmen: uebertrag ? [{ id: 'u' + m.weiter.monat, tag, betrag: uebertrag, name: 'Übertrag aus ' + alt, person: person(), notiz: '' }] : [] });
+          x.finMonat = { monat: m.weiter.monat, name: m.name, weiter: null, zurueck: '' };
+        });
+      });
+    const feld = $('blatt-form').geld;
+    feld.addEventListener('input', rechnen); rechnen();
+    // Die Zifferntastatur auf dem iPhone hat kein Minus.
+    $('blatt-form').querySelector('[data-minus]').addEventListener('click', () => { const w = feld.value.trim(); feld.value = /^[-−]/.test(w) ? w.slice(1) : '-' + w; feld.focus(); rechnen(); });
+  }
   const z = $('blatt-form').querySelector('[data-zurueck]');
   if (z) z.addEventListener('click', () => wechseln(m.zurueck, 'Wieder im ' + monatName(m.zurueck), x => { x.finMonat.weiter = null; x.finMonat.zurueck = ''; }));
 }
-function monatDanach(m) { return isoTag(new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 1)).slice(0, 7); }
+function monatPlus(m, n) { return isoTag(new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1)).slice(0, 7); }
 
 // Vom Plus oben (auf jeder Seite), aus den Finanzen oder durch Tippen auf ein Budget.
 async function ausgabeNeu(budget) {
@@ -1005,7 +1028,7 @@ function postenForm(k, p) {
   const rhythmen = F.rhythmen || ['monatlich', 'jährlich']; // ein älteres Skript kennt nur diese beiden
   const r = (v, t) => '<label><input type="radio" name="rhythmus" value="' + v + '"' + (p.rhythmus === v ? ' checked' : '') + '>' + t + '</label>';
   let h = '<label for="f-name">Name</label><input id="f-name" name="name" maxlength="60" autocomplete="off" value="' + esc(p.name) + '" required>';
-  if (istGehalt(k, p)) h += '<div class="hinweis-fest">Gehalt für ' + esc(monatName(F.finMonat.monat)) + ', aus deinen Diensten berechnet: ' + euro(p.betrag) + '. Ändern kannst du hier nur den Namen.</div>';
+  if (istGehalt(k, p)) h += '<div class="hinweis-fest">Gehalt aus ' + esc(monatName(monatPlus(F.finMonat.monat, -1))) + ', aus deinen Diensten berechnet: ' + euro(p.betrag) + '. Ändern kannst du hier nur den Namen.</div>';
   else if (p.fest) h += '<div class="hinweis-fest">Der Betrag wird in der Tabelle aus deinen Diensten berechnet: ' + euro(p.betrag) + '. Ändern kannst du hier nur den Namen.</div>';
   else {
     h += '<label for="f-betrag">' + (k.art === 'einkommen' ? 'Betrag in €' : 'Betrag je Abbuchung in €') + '</label><input id="f-betrag" name="betrag" inputmode="decimal" autocomplete="off" value="' + esc(neu ? '' : zahl(p.betrag)) + '" required>' +
