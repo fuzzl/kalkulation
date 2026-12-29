@@ -752,7 +752,6 @@ function finMerken(f) { try { localStorage.setItem(SPEICHER + '.fin', JSON.strin
 
 function finOeffnen() {
   if (!F) { try { const alt = JSON.parse(localStorage.getItem(SPEICHER + '.fin')); if (alt) finZeigen(alt, true); } catch (e) {} }
-  if (!F) for (const id of ['fin-uebrig', 'fin-ein', 'fin-aus', 'fin-frei']) { $(id).textContent = '0000'; $(id).classList.add('skelett'); }
   punkt('finanzen', 'laedt');
   finLaden();
 }
@@ -785,9 +784,7 @@ function finZeigen(f, alt) {
   $('fin-status').innerHTML = ''; punkt('finanzen', alt ? 'laedt' : 'ok');
   ausgabenZeigen(f, alt);
   const dazu = einSumme(f);
-  $('fin-uebrig').textContent = euro(f.uebrig + dazu);
-  $('fin-uebrig').style.color = f.uebrig + dazu < 0 ? '#ffb4b4' : '';
-  $('fin-ein').textContent = euro(f.einkommen + dazu); $('fin-aus').textContent = euro(f.ausgaben); $('fin-frei').textContent = euro(f.frei + dazu);
+  planZeigen(f);
 
   const konten = (f.konten || []).filter(k => f.kategorien.some(c => c.posten.some(p => p.konto === k)));
   if (finFilter && !konten.includes(finFilter)) finFilter = '';
@@ -799,6 +796,7 @@ function finZeigen(f, alt) {
     if (finFilter && !liste.length) return '';
     const ein = k.art === 'einkommen', anzahl = liste.length + (ein ? einListe(f).length : 0);
     const summe = finFilter ? liste.reduce((a, e) => a + (e.p.proMonat || 0), 0) : k.summe + (ein ? dazu : 0);
+    const schnitt = !ein && liste.some(e => abstand(e.p.rhythmus) > 1);
     const anteil = k.art === 'einkommen' ? 0 : (f.ausgaben ? summe / f.ausgaben : 0);
     const offen = finOffen.has(k.name) || !!finFilter;
     const zeilen = liste.map(e => wischHuelle(!e.p.fest, '<div class="' + (e.p.fest ? '' : 'wisch-vorn ') + 'posten' + (e.p.fest ? ' fest' : '') + (bald(k, e.p) ? ' bald' : '') + '" data-k="' + ki + '" data-p="' + e.pi + '">' +
@@ -806,7 +804,7 @@ function finZeigen(f, alt) {
       '<div class="b">' + euro(e.p.proMonat) + (abstand(e.p.rhythmus) > 1 ? '<small>im Monat</small>' : '') + '</div></div>')).join('') + (ein ? einZeilen(f) : '');
     return '<div class="kat' + (offen ? ' offen' : '') + (k.budget ? ' budget' : '') + '" data-k="' + ki + '">' +
       '<div class="kat-kopf"><div class="info"><div class="zeile-sb"><div class="t">' + esc(k.titel || k.name) + '</div><div class="betrag">' + euro(summe) + '</div></div>' +
-      '<div class="u">' + anzahl + ' Posten' + (anteil ? ' · ' + Math.round(anteil * 100) + ' % der Ausgaben' : '') + '</div>' +
+      '<div class="u">' + anzahl + ' Posten' + (schnitt ? ' · Ø pro Monat' : anteil ? ' · ' + Math.round(anteil * 100) + ' % der Ausgaben' : '') + '</div>' +
       (anteil ? '<div class="balken"><i data-w="' + anteil.toFixed(4) + '"></i></div>' : '') + '</div>' +
       '<div class="pfeil"><svg><use href="#i-pfeil"/></svg></div></div>' +
       '<div class="kat-inhalt">' + (zeilen || '<div class="leer">Noch keine Posten.</div>') +
@@ -817,7 +815,7 @@ function finZeigen(f, alt) {
   $('fin-kategorien').querySelectorAll('i[data-w]').forEach(i => breite(i, Number(i.dataset.w)));
   if (finFilter && !alt) {
     const summe = f.kategorien.filter(k => k.art !== 'einkommen').reduce((a, k) => a + k.posten.filter(p => p.konto === finFilter).reduce((b, p) => b + (p.proMonat || 0), 0), 0);
-    $('fin-status').innerHTML = '<div class="status ok">Von ' + esc(finFilter) + ' gehen im Monat ' + euro(summe) + ' ab.</div>';
+    $('fin-status').innerHTML = '<div class="status ok">Von ' + esc(finFilter) + ' gehen im Schnitt ' + euro(summe) + ' pro Monat ab.</div>';
   }
   $('fin-neueKat').hidden = !!finFilter;
 
@@ -848,6 +846,29 @@ function faelligAm(z, jahr, monat) {
   if (!z.monate.length) return null;
   return (z.monate.length >= 12 / z.n ? z.monate.includes(monat) : (monat - z.monate[0] + 12) % z.n === 0) ? 0 : false;
 }
+// Was in einem Monat (JJJJ-MM) wirklich abgebucht wird, ohne Budgets. Dieselbe Rechnung steht im Skript (monatAbgang).
+function monatAbgang(f, monat) {
+  const [j, m] = monat.split('-').map(Number), r = { summe: 0, ohne: 0 };
+  f.kategorien.filter(k => k.art !== 'einkommen' && !k.budget).forEach(k => k.posten.filter(p => p.betrag > 0).forEach(p => {
+    const z = zahlPlan(k, p), tag = faelligAm(z, j, m - 1);
+    if (tag === null) r.ohne++; else if (tag !== false) r.summe += z.betrag;
+  }));
+  r.summe = Math.round(r.summe * 100) / 100;
+  return r;
+}
+function planMonat(f) { return monatDa(f) ? f.ausgabenMonat.monat : isoTag(new Date()).slice(0, 7); }
+// Der Monatsplan als Rechnung, von oben nach unten.
+function planZeigen(f) {
+  const am = planMonat(f), ab = monatAbgang(f, am), kat = f.kategorien.find(k => k.budget), soll = kat ? kat.summe || 0 : 0;
+  const liste = einListe(f), rest = liste.filter(e => /^u/.test(e.id)), einmal = liste.filter(e => !/^u/.test(e.id)).reduce((s, e) => s + e.betrag, 0);
+  const da = f.einkommen + einSumme(f) - ab.summe, r = monatDa(f) ? ausRechnen(f) : null, drueber = r ? Math.round((r.weg + r.offen - soll) * 100) / 100 : 0, ende = Math.round((da - soll - drueber) * 100) / 100;
+  const zeile = (l, w, art) => '<div class="r' + (art || '') + '"><span>' + esc(l) + '</span><b' + (w < 0 && art ? ' class="minus"' : '') + '>' + esc(euro(w)) + '</b></div>';
+  $('fin-held').innerHTML = zeile('Einkommen', f.einkommen) + rest.map(e => zeile(e.name, e.betrag)).join('') + (einmal ? zeile('Einmalige Einnahmen', einmal) : '') +
+    zeile('Abbuchungen im ' + monatName(am), -ab.summe) + zeile('Frei für Budgets', da, ' gesamt') + zeile('Budgets', -soll) + (drueber > 0 ? zeile('Über Budget ausgegeben', -drueber) : '') +
+    (ende < 0 ? '<div class="r gesamt"><span>Nicht gedeckt</span><b class="minus">' + esc(euro(-ende)) + '</b></div>' : zeile('Übrig', ende, ' gesamt')) +
+    (ab.ohne ? '<div class="r"><span class="m">' + ab.ohne + ' Posten ohne Termin, siehe Zahlungskalender</span></div>' : '');
+}
+let kalFuer = '';
 function kalenderRechnen(f) {
   const jetzt = new Date(), ohne = [], monate = Array.from({ length: 12 }, (_, i) => { const d = new Date(jetzt.getFullYear(), jetzt.getMonth() + i, 1); return { jahr: d.getFullYear(), monat: d.getMonth(), summe: 0, liste: [] }; });
   f.kategorien.filter(k => k.art !== 'einkommen' && !k.budget).forEach(k => k.posten.filter(p => p.betrag > 0 && (!finFilter || p.konto === finFilter)).forEach(p => {
@@ -863,7 +884,8 @@ function kalenderRechnen(f) {
   return { monate, ohne };
 }
 function kalenderZeigen(f) {
-  const { monate, ohne } = kalenderRechnen(f), el = $('fin-kalender');
+  const { monate, ohne } = kalenderRechnen(f), el = $('fin-kalender'), am = planMonat(f);
+  if (kalFuer !== am) { kalFuer = am; kalMonat = Math.max(0, monate.findIndex(m => m.jahr === Number(am.slice(0, 4)) && m.monat === Number(am.slice(5, 7)) - 1)); }
   if (!monate.some(m => m.liste.length) && !ohne.length) { el.innerHTML = ''; return; }
   const alt = el.querySelector('.kal-monate'), links = alt ? alt.scrollLeft : 0;
   const m = monate[kalMonat], heute = new Date().getDate(), je = {}, summe = l => l.reduce((a, x) => a + x.betrag, 0);
@@ -899,13 +921,13 @@ function personFragen(danach) {
     localStorage.setItem(SPEICHER + '.person', b.dataset.person); blattZu(); finZeigen(F, false); if (danach) danach();
   }));
 }
-// Noch frei = Einkommen plus einmalige Einnahmen minus feste Ausgaben minus alles, was in diesem Monat ausgegeben wurde.
+// Noch frei = Einkommen plus einmalige Einnahmen minus Abbuchungen dieses Monats minus alles, was in diesem Monat ausgegeben wurde.
 function ausRechnen(f) {
   const kat = f.kategorien.find(k => k.budget), je = {};
   f.ausgabenMonat.liste.forEach(a => { je[a.budget] = (je[a.budget] || 0) + a.betrag; });
   const budgets = (kat ? kat.posten : []).filter(p => p.name).map(p => ({ name: p.name, soll: p.proMonat || 0, weg: je[p.name] || 0 }));
   const weg = f.ausgabenMonat.liste.reduce((s, a) => s + a.betrag, 0), offen = budgets.reduce((s, b) => s + Math.max(0, b.soll - b.weg), 0);
-  const frei = f.frei + einSumme(f) - weg;
+  const frei = Math.round((f.einkommen - monatAbgang(f, planMonat(f)).summe + einSumme(f) - weg) * 100) / 100;
   return { budgets, weg, offen, frei, danach: frei - offen };
 }
 function ausgabenZeigen(f, alt) {
@@ -914,7 +936,7 @@ function ausgabenZeigen(f, alt) {
   if (!da) { $('fin-monat').innerHTML = ''; $('fin-ausgaben').innerHTML = ''; $('fin-wer').innerHTML = ''; return; }
   const am = f.ausgabenMonat.monat, r = ausRechnen(f), liste = f.ausgabenMonat.liste, monat = monatName(am);
   $('fin-monat').innerHTML = '<div class="held" id="frei-held"><div class="held-kopf"><div class="held-l">Noch frei im ' + monat + '</div>' + monatFeld(f) + '</div><div class="held-w' + (r.frei < 0 ? ' knapp' : '') + '">' + esc(euro(r.frei)) + '</div>' +
-    '<div class="held-reihe"><div><span>Ausgegeben</span><b>' + esc(euro(r.weg)) + '</b></div><div><span>Für Budgets</span><b>' + esc(euro(r.offen)) + '</b></div><div><span>Danach übrig</span><b>' + esc(euro(r.danach)) + '</b></div></div></div>' +
+    '<div class="held-reihe"><div><span>Ausgegeben</span><b>' + esc(euro(r.weg)) + '</b></div><div><span>Für Budgets</span><b>' + esc(euro(r.offen)) + '</b></div></div></div>' +
     '<button type="button" data-ausgabe>+ Ausgabe eintragen</button>';
   // Jedes Budget lässt sich aufklappen und zeigt seine Ausgaben. Was keinem Budget mehr gehört, steht am Ende.
   const namen = r.budgets.map(b => b.name), ohne = liste.filter(a => !namen.includes(a.budget)), kopf = (rechts, unten, balken, name) => '<div class="r" role="button" tabindex="0" data-auf><div class="info"><div class="zeile-sb"><span>' + esc(name) + '</span>' + rechts + '</div>' + balken + '<div class="m">' + esc(unten) + '</div></div><div class="pfeil"><svg><use href="#i-pfeil"/></svg></div></div>';
@@ -988,7 +1010,7 @@ function monatBlatt() {
   if (!m.weiter) blattAuf(monatName(m.monat), '<p class="text klein abstand">Der ' + esc(monatName(monatPlus(m.monat, 1))) + ' lässt sich ab dem 1. ' + esc(monatName(m.monat)) + ' starten.</p>' + zurueck, null);
   else {
     // Laut Tabelle müssten der Rest vom alten Monat und das neue Einkommen da sein. Was fehlt, sind unbestimmte Ausgaben.
-    const neu = monatName(m.weiter.monat), alt = monatName(m.monat), einkommen = F.einkommen + d, laut = Math.round((ausRechnen(F).frei + einkommen) * 100) / 100, fest = F.einkommen - F.frei;
+    const neu = monatName(m.weiter.monat), alt = monatName(m.monat), einkommen = F.einkommen + d, laut = Math.round((ausRechnen(F).frei + einkommen) * 100) / 100, fest = monatAbgang(F, m.weiter.monat).summe;
     const lesen = () => { const n = zahlAus($('blatt-form').geld.value); return Math.abs(n) <= 1e6 ? Math.round(n * 100) / 100 : NaN; };
     const uebrig = n => { const x = Math.round((n - einkommen) * 100) / 100; return m.erster ? Math.max(0, x) : x; };
     const rechnen = () => {
@@ -1084,8 +1106,12 @@ function abListe(k, rhythmus) {
   if (n === 1 || (k.extra && !/Läuft/.test(k.extra))) return ['', 'Anfang', 'Mitte', 'Ende'];
   return ['', ...Array.from({ length: n }, (_, i) => MONATE_KURZ.filter((_, m) => m % n === i).join(', '))];
 }
+// Das Abbuchungsdatum braucht nur, was nicht jeden Monat kommt. „Läuft bis“ gilt immer.
+function extraNoetig(k, rhythmus) { return /Läuft/.test(k.extra || '') || abstand(rhythmus) > 1; }
 function abNeu(k, p) {
-  const f = $('blatt-form'), rh = (f.querySelector('input[name=rhythmus]:checked') || {}).value; if (!f.ab) return;
+  const f = $('blatt-form'), rh = (f.querySelector('input[name=rhythmus]:checked') || {}).value;
+  if ($('f-extra-box')) $('f-extra-box').hidden = !extraNoetig(k, rh);
+  if (!f.ab) return;
   const liste = abListe(k, rh), wert = p && p.rhythmus === rh ? p.ab : liste.includes(f.ab.value) ? f.ab.value : '';
   f.ab.innerHTML = opt(liste, wert);
 }
@@ -1100,7 +1126,7 @@ function postenForm(k, p) {
     h += '<label for="f-betrag">' + (k.art === 'einkommen' ? 'Betrag in €' : 'Betrag je Abbuchung in €') + '</label><input id="f-betrag" name="betrag" inputmode="decimal" autocomplete="off" value="' + esc(neu ? '' : zahl(p.betrag)) + '" required>' +
       '<div class="diff" id="f-diff"></div>' +
       '<label>Rhythmus</label><div class="wahl' + (rhythmen.length > 2 ? ' vier waehlen' : '') + '">' + rhythmen.map(x => r(x, x[0].toUpperCase() + x.slice(1))).join('') + '</div>';
-    if (k.extra) h += '<label for="f-extra">' + esc(k.extra) + '</label><input id="f-extra" name="extra" type="date" value="' + esc(p.extra || '') + '">';
+    if (k.extra) h += '<div id="f-extra-box"' + (extraNoetig(k, p.rhythmus) ? '' : ' hidden') + '><label for="f-extra">' + esc(/Läuft/.test(k.extra) ? k.extra : 'Eine Abbuchung am') + '</label><input id="f-extra" name="extra" type="date" value="' + esc(p.extra || '') + '"></div>';
     if (k.art !== 'einkommen') h += '<div class="zeile"><div><label for="f-konto">Konto</label><select id="f-konto" name="konto">' + opt(['', ...(F.konten || [])], p.konto) + '</select></div>' +
       '<div><label for="f-ab">Abgebucht</label><select id="f-ab" name="ab">' + opt(abListe(k, p.rhythmus), p.ab) + '</select></div></div>';
   }
@@ -1132,7 +1158,7 @@ function postenBearbeiten(ki, pi) {
   const k = F.kategorien[ki], p = pi === undefined ? null : k.posten[pi];
   blattAuf(p ? p.name || 'Posten' : 'Neu in ' + (k.titel || k.name), postenForm(k, p), knopf => {
     const f = $('blatt-form'), werte = { kategorie: k.name, name: f.name.value.trim() };
-    if (!(p && p.fest)) Object.assign(werte, { betrag: f.betrag.value.trim(), rhythmus: (f.querySelector('input[name=rhythmus]:checked') || {}).value || 'monatlich', extra: f.extra ? f.extra.value : '', konto: f.konto ? f.konto.value : '', ab: f.ab ? f.ab.value : '' });
+    if (!(p && p.fest)) Object.assign(werte, { betrag: f.betrag.value.trim(), rhythmus: (f.querySelector('input[name=rhythmus]:checked') || {}).value || 'monatlich', extra: f.extra && !$('f-extra-box').hidden ? f.extra.value : '', konto: f.konto ? f.konto.value : '', ab: f.ab ? f.ab.value : '' });
     else Object.assign(werte, { betrag: p.betrag, rhythmus: p.rhythmus, extra: p.extra, konto: p.konto, ab: p.ab });
     if (!werte.name) { toast('Bitte einen Namen eintragen.'); return; }
     if (!(p && p.fest) && isNaN(zahlAus(werte.betrag))) { toast('Bitte einen Betrag eintragen.'); return; }

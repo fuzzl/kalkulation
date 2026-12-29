@@ -203,10 +203,6 @@ button.zweit{margin:4px 0 0;background:var(--karte);box-shadow:var(--schatten);c
 #blatt button.abbr{background:var(--feld);color:var(--text)}
 #blatt .hinweis-fest{font-size:13px;color:var(--leise);background:var(--feld);border-radius:12px;padding:10px 12px;margin-top:12px}
 .text.abstand{margin:10px 0 0}
-#fin-held .held-reihe{gap:8px}
-#fin-held .held-reihe div{flex:1;min-width:0;padding-left:10px;padding-right:10px}
-#fin-held .held-reihe b{font-size:14px;white-space:nowrap}
-#fin-held .held-reihe span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .posten.bald .m{color:var(--gelb-text);font-weight:600}
 
 /* Erspartes */
@@ -461,7 +457,7 @@ header p.unterzeile{display:flex;align-items:center;gap:7px}
 .budgets .info{flex:1;min-width:0}
 .budgets .info .zeile-sb span{font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .budgets .info b{font-size:17px}
-.budgets .minus{color:var(--rot)}
+.budgets .minus,#fin-held .minus{color:var(--rot)}
 .budgets .balken{height:6px;margin:8px 0 6px}
 .balken.rot i{background:var(--rot)}
 button.leise.wer-hier{color:var(--leise);margin-top:4px}
@@ -531,3 +527,8 @@ button.leise.neutral{color:var(--leise)}
 #verbinden{margin-top:4px}
 .pw-zeigen{display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:14px}
 .pw-zeigen input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--gruen-text)}
+/* Monatsplan als Rechnung */
+#fin-held:empty{display:none}
+#fin-held{margin-bottom:14px}
+#fin-held .gesamt{font-weight:700}
+#fin-held b{font-variant-numeric:tabular-nums}
