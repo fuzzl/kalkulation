@@ -519,3 +519,8 @@ main.wechselt{overflow-x:clip}
 .dienst.heute .datum span{color:#fff}
 .blatt-liste .dienst.vorbei{opacity:1}
 .dienst.vorbei .mitte-text>div:first-child{color:var(--leise)}
+/* Punkt am Reiter „Arbeit“, wenn dort etwas offen ist */
+nav button{position:relative}
+#arbeit-offen{position:absolute;top:6px;left:calc(50% + 11px);width:8px;height:8px;border-radius:50%;background:var(--rot)}
+#fin-wer .wer-hier{margin-bottom:0}
+#abmelden{margin-top:4px}

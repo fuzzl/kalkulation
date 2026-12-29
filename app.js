@@ -111,22 +111,27 @@ function ansicht(name) {
   const drin = name === 'inhalt';
   $('leiste').hidden = !drin; $('ab').hidden = !drin; $('plus').hidden = !drin;
 }
-const SEITEN = ['uebersicht', 'finanzen', 'erspartes'];
+const SEITEN = ['finanzen', 'erspartes', 'arbeit'];
 function seiteZeigen(name) {
   for (const s of SEITEN) $('s-' + s).hidden = s !== name;
   if (name === 'finanzen') finOeffnen();
   if (name === 'erspartes') spOeffnen();
   document.querySelectorAll('#leiste button').forEach(b => b.classList.toggle('aktiv', b.dataset.seite === name));
-  $('titel').textContent = { uebersicht: 'Übersicht', finanzen: 'Finanzen', erspartes: 'Erspartes' }[name] || 'Kalkulation';
+  $('titel').textContent = { finanzen: 'Finanzen', erspartes: 'Erspartes', arbeit: 'Arbeit' }[name];
+  punktMalen();
   window.scrollTo(0, 0);
 }
 // Kopfzeile bekommt beim Scrollen einen Glas-Hintergrund, wie bei iOS.
 window.addEventListener('scroll', () => $('kopfbereich').classList.toggle('glas', window.scrollY > 4), { passive: true });
 // Farbiger Punkt neben dem Stand: orange = wird aktualisiert, grün = aktuell, rot = Problem (Text steht dann darunter).
-function punkt(zustand, text) {
-  const p = $('punkt'); p.className = 'punkt ' + zustand;
-  p.title = text || { laedt: 'Wird aktualisiert', ok: 'Aktuell', fehler: 'Problem' }[zustand];
-  p.setAttribute('aria-label', p.title);
+// Jede Seite hat ihren eigenen Zustand, angezeigt wird der offene Reiter.
+const zustaende = {};
+function punkt(seite, zustand, text) { zustaende[seite] = { zustand, text }; punktMalen(); }
+function punktMalen() {
+  const seite = SEITEN.find(s => !$('s-' + s).hidden), { zustand, text } = zustaende[seite] || { zustand: 'laedt' }, p = $('punkt');
+  const kurz = { laedt: 'Wird aktualisiert', ok: 'Aktuell', fehler: 'Problem' }[zustand];
+  p.className = 'punkt ' + zustand; p.title = text || kurz; p.setAttribute('aria-label', p.title);
+  $('kopf').textContent = seite === 'arbeit' && D ? String(D.monat || '').split(' ')[0] + ' · Stand ' + D.stand : kurz;
 }
 function wert(el, text) { const m = String(text).match(/^(.*?)\s*(Std\.|€)$/); el.innerHTML = m ? esc(m[1]) + '<small>' + esc(m[2]) + '</small>' : esc(text); }
 function breite(el, anteil) { el.style.width = Math.max(0, Math.min(100, anteil * 100)) + '%'; }
@@ -213,9 +218,11 @@ function zeigen(d, alt) {
   D = d;
   ansicht('inhalt');
   const monatsname = String(d.monat || '').split(' ')[0];
-  $('kopf').textContent = monatsname + ' · Stand ' + d.stand;
   $('status').innerHTML = !alt && !d.ok ? '<div class="status fehler">' + esc(d.ergebnis || 'Noch kein Abgleich') + '</div>' : '';
-  punkt(alt ? 'laedt' : d.ok ? 'ok' : 'fehler', alt ? '' : d.ergebnis);
+  punkt('arbeit', alt ? 'laedt' : d.ok ? 'ok' : 'fehler', alt ? '' : d.ergebnis);
+  // Punkt am Reiter, wenn dort etwas zu tun ist oder der Abgleich nicht klappt.
+  const zuTun = (d.offen || []).length > 0 || !!d.abschluss || (!alt && !d.ok);
+  $('arbeit-offen').hidden = !zuTun; $('leiste').querySelector('[data-seite=arbeit]').setAttribute('aria-label', zuTun ? 'Arbeit, etwas ist offen' : 'Arbeit');
 
   $('held-l').textContent = 'Auszahlung ' + monatsname;
   $('netto').textContent = d.netto; $('brutto').textContent = d.brutto; $('zuschlaege').textContent = d.zuschlaege;
@@ -251,14 +258,14 @@ function zeigen(d, alt) {
   aufgabenZeigen(d);
   stundenAuffrischen();
   const h = (d.hinweise || []).slice(0, 5);
-  // Hinweise zum Aufklappen, damit sie die Übersicht nicht dauerhaft füllen. Offen bleibt, was offen war.
+  // Hinweise zum Aufklappen, damit sie die Seite nicht dauerhaft füllen. Offen bleibt, was offen war.
   const warOffen = !!document.querySelector('#hinweise details[open]');
   $('hinweise').innerHTML = h.length ? '<details class="hinw-gruppe"' + (warOffen ? ' open' : '') + '><summary><span>Hinweise</span><span class="anzahl">' + h.length +
     '</span><svg><use href="#i-pfeil"/></svg></summary>' + h.map(x => '<div class="hinw">' + esc(x) + '</div>').join('') + '</details>' : '';
 
 }
 
-// ----- Aufgaben oben in der Übersicht: Dienste prüfen, Monat abschließen -----
+// ----- Aufgaben oben im Reiter „Arbeit“: Dienste prüfen, Monat abschließen -----
 function aufgabenZeigen(d) {
   const o = d.offen || [], a = d.abschluss;
   let h = '';
@@ -470,10 +477,10 @@ $('blatt-form').addEventListener('click', ev => {
 
 function ladeZeigen() {
   ansicht('inhalt');
-  $('status').innerHTML = ''; punkt('laedt');
+  $('status').innerHTML = ''; punkt('arbeit', 'laedt');
   for (const id of ['netto', 'brutto', 'zuschlaege', 'konto', 'ueb', 'az', 'urlaub']) { $(id).textContent = '0000'; $(id).classList.add('skelett'); }
 }
-function skelettWeg() { document.querySelectorAll('.skelett').forEach(e => e.classList.remove('skelett')); }
+function skelettWeg(seite) { document.querySelectorAll('#s-' + seite + ' .skelett').forEach(e => e.classList.remove('skelett')); }
 
 function merken(d) { try { localStorage.setItem(SPEICHER + '.daten', JSON.stringify(d)); } catch (e) {} }
 
@@ -481,14 +488,14 @@ async function laden() {
   try {
     if (laufend.dienst) return;
     const d = await anfrage('daten');
-    skelettWeg(); merken(d); if (!laufend.dienst) zeigen(d, false);
+    skelettWeg('arbeit'); merken(d); if (!laufend.dienst) zeigen(d, false);
   } catch (e) { behandeln(e); }
 }
 
 function behandeln(e) {
   if (e instanceof Gesperrt) { abmelden(); $('loginFehler').textContent = e.message; return; }
-  if (D) { $('status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; punkt('fehler', e.message); }
-  else { skelettWeg(); ansicht('login'); $('loginFehler').textContent = e.message; }
+  if (D) { $('status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; punkt('arbeit', 'fehler', e.message); }
+  else { skelettWeg('arbeit'); ansicht('login'); $('loginFehler').textContent = e.message; }
 }
 
 function abmelden() {
@@ -498,8 +505,7 @@ function abmelden() {
   localStorage.removeItem(SPEICHER + '.spar');
   S = null; D = null; F = null; P = null;
   $('pw').value = '';
-  $('kopf').textContent = '\u00a0';
-  seiteZeigen('uebersicht');
+  $('kopf').textContent = '\u00a0'; $('titel').textContent = 'Kalkulation';
   ansicht('login');
 }
 
@@ -512,7 +518,7 @@ $('loginForm').addEventListener('submit', async ev => {
     S = await teilschluessel(raw);
     const d = await anfrage('daten');
     localStorage.setItem(SPEICHER + '.schluessel', b64(raw));
-    merken(d); zeigen(d, false); seiteZeigen('uebersicht');
+    merken(d); zeigen(d, false); seiteZeigen('finanzen');
     $('pw').value = '';
   } catch (e) {
     S = null;
@@ -537,10 +543,11 @@ $('ab').addEventListener('click', async () => {
   b.disabled = true; b.classList.add('dreht');
   try { const d = await anfrage('abgleich'); merken(d); zeigen(d, false); toast('Abgleich fertig'); }
   catch (e) { behandeln(e); if (!(e instanceof Gesperrt)) toast(e.message); }
-  finally { b.disabled = false; b.classList.remove('dreht'); }
+  finally { b.disabled = false; b.classList.remove('dreht'); offenesLaden(); }
 });
 $('abmelden').addEventListener('click', () => { if (confirm('Auf diesem Handy abmelden? Beim nächsten Öffnen fragt die App wieder nach dem Passwort.')) abmelden(); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S && D) { laden(); if (!$('s-finanzen').hidden) finLaden(); if (!$('s-erspartes').hidden) spLaden(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S && D) { laden(); offenesLaden(); } });
+function offenesLaden() { if (!$('s-finanzen').hidden) finLaden(); if (!$('s-erspartes').hidden) spLaden(); }
 $('toast-knopf').addEventListener('click', () => { const a = toastAktion; $('toast').hidden = true; toastAktion = null; if (a) a(); });
 
 
@@ -717,14 +724,15 @@ function finMerken(f) { try { localStorage.setItem(SPEICHER + '.fin', JSON.strin
 
 function finOeffnen() {
   if (!F) { try { const alt = JSON.parse(localStorage.getItem(SPEICHER + '.fin')); if (alt) finZeigen(alt, true); } catch (e) {} }
-  punkt('laedt');
+  if (!F) for (const id of ['fin-uebrig', 'fin-ein', 'fin-aus', 'fin-frei']) { $(id).textContent = '0000'; $(id).classList.add('skelett'); }
+  punkt('finanzen', 'laedt');
   finLaden();
 }
 async function finLaden() {
   if (finLaeuft || !S || laufend.fin) return;
   finLaeuft = true;
   try { const f = await anfrage('finanzen'); finMerken(f); if (!laufend.fin) finZeigen(f, false); }
-  catch (e) { if (e instanceof Gesperrt) behandeln(e); else { $('fin-status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; punkt('fehler', e.message); } }
+  catch (e) { if (e instanceof Gesperrt) behandeln(e); else { $('fin-status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; punkt('finanzen', 'fehler', e.message); if (!F) { document.querySelectorAll('#s-finanzen .skelett').forEach(x => { x.textContent = '–'; }); skelettWeg('finanzen'); } } }
   finally { finLaeuft = false; }
 }
 
@@ -745,7 +753,8 @@ function postenMeta(k, p) {
 
 function finZeigen(f, alt) {
   F = f;
-  $('fin-status').innerHTML = ''; punkt(alt ? 'laedt' : 'ok');
+  skelettWeg('finanzen');
+  $('fin-status').innerHTML = ''; punkt('finanzen', alt ? 'laedt' : 'ok');
   ausgabenZeigen(f, alt);
   const dazu = einSumme(f);
   $('fin-uebrig').textContent = euro(f.uebrig + dazu);
@@ -1212,14 +1221,14 @@ const SP_ALLE = [['Rücklage', 'Rücklagen'], ['Sparen', 'Sparen'], ['Depot', 'D
 function spMerken(p) { try { localStorage.setItem(SPEICHER + '.spar', JSON.stringify(p)); } catch (e) {} }
 function spOeffnen() {
   if (!P) { try { const alt = JSON.parse(localStorage.getItem(SPEICHER + '.spar')); if (alt) spZeigen(alt, true); } catch (e) {} }
-  punkt('laedt');
+  punkt('erspartes', 'laedt');
   spLaden();
 }
 async function spLaden() {
   if (spLaeuft || !S || laufend.spar) return;
   spLaeuft = true;
   try { const p = await anfrage('erspartes'); spMerken(p); if (!laufend.spar) spZeigen(p, false); }
-  catch (e) { if (e instanceof Gesperrt) behandeln(e); else { $('sp-status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; punkt('fehler', e.message); } }
+  catch (e) { if (e instanceof Gesperrt) behandeln(e); else { $('sp-status').innerHTML = '<div class="status fehler">' + esc(e.message) + '</div>'; punkt('erspartes', 'fehler', e.message); } }
   finally { spLaeuft = false; }
 }
 function vorzeichen(n) { const r = Math.round(n * 100) / 100; return (r > 0 ? '+' : r < 0 ? '−' : '±') + euro(Math.abs(r)); }
@@ -1261,7 +1270,7 @@ function topfHtml(t, i) {
 // Altersvorsorge zählt nicht zum Vermögen, ihre Sparrate aber zu den Sparraten.
 function spZeigen(p, alt) {
   P = p;
-  $('sp-status').innerHTML = ''; punkt(alt ? 'laedt' : 'ok');
+  $('sp-status').innerHTML = ''; punkt('erspartes', alt ? 'laedt' : 'ok');
   const g = spSumme(p.toepfe.filter(t => t.art !== 'Altersvorsorge'));
   $('sp-gesamt').textContent = euro(g.stand);
   $('sp-diff').textContent = seitVormonat(g);
@@ -1352,5 +1361,6 @@ $('sp-neu').addEventListener('click', () => { if (P) topfBearbeiten(); });
   S = await teilschluessel(unb64(raw));
   try { const alt = JSON.parse(localStorage.getItem(SPEICHER + '.daten')); if (alt) zeigen(alt, true); } catch (e) {}
   if (!D) ladeZeigen();
+  seiteZeigen('finanzen');
   laden();
 })();
