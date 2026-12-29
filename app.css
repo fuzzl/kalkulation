@@ -532,3 +532,5 @@ header p{font-size:14px}
 .geld-feld{display:flex;gap:8px;align-items:stretch}
 .geld-feld input{flex:1;min-width:0}
 #blatt .geld-feld button{flex:none;width:56px;margin:0;padding:0;border-radius:16px;background:var(--eingabe);color:var(--gruen-text);font-size:24px;font-weight:500}
+/* Beim Wischen zwischen den Reitern ragt nichts seitlich heraus */
+main.wechselt{overflow-x:clip}

@@ -111,8 +111,9 @@ function ansicht(name) {
   const drin = name === 'inhalt';
   $('leiste').hidden = !drin; $('ab').hidden = !drin; $('plus').hidden = !drin;
 }
+const SEITEN = ['uebersicht', 'dienste', 'finanzen', 'erspartes'];
 function seiteZeigen(name) {
-  for (const s of ['uebersicht', 'dienste', 'finanzen', 'erspartes']) $('s-' + s).hidden = s !== name;
+  for (const s of SEITEN) $('s-' + s).hidden = s !== name;
   if (name === 'finanzen') finOeffnen();
   if (name === 'erspartes') spOeffnen();
   document.querySelectorAll('#leiste button').forEach(b => b.classList.toggle('aktiv', b.dataset.seite === name));
@@ -678,6 +679,59 @@ function wischBereich(bereich, loeschen) {
     if (wischOffen) { ev.stopPropagation(); wischSchliessen(wischOffen); }
   }, true);
 }
+
+// ---------- Zwischen den Reitern wischen ----------
+// Die Seite folgt dem Finger. Nach links auf einem Posten bleibt Löschen, und Leisten, die selbst seitlich scrollen, behalten ihre Geste.
+(() => {
+  const haupt = document.querySelector('main'), ruhig = matchMedia('(prefers-reduced-motion: reduce)');
+  let el = null, i = 0, x0 = 0, y0 = 0, t0 = 0, dx = 0, zieht = false, posten = false, sperre = 0, laeuft = false;
+  const schieben = (e, x, dauer) => { e.style.transition = dauer ? 'transform ' + dauer + 'ms cubic-bezier(.2,.8,.2,1)' : 'none'; e.style.transform = x ? 'translateX(' + x + 'px)' : ''; };
+  const fertig = e => { e.style.transition = e.style.transform = ''; };
+  const rollt = z => { for (; z && z !== haupt; z = z.parentElement) if (z.scrollWidth > z.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(z).overflowX)) return true; return false; };
+  const ende = ev => {
+    if (!el) return;
+    const e = el, weit = innerWidth, ziel = SEITEN[i + (dx < 0 ? 1 : -1)]; el = null;
+    if (!zieht) return;
+    sperre = Date.now();
+    const genug = ev.type === 'touchend' && ziel && !e.hidden && (Math.abs(dx) > weit * 0.28 || (Math.abs(dx) > 40 && Date.now() - t0 < 260));
+    const zu = () => { haupt.classList.remove('wechselt'); laeuft = false; };
+    if (ruhig.matches || e.hidden) { fertig(e); zu(); if (genug) seiteZeigen(ziel); return; }
+    laeuft = true;
+    if (!genug) { schieben(e, 0, 220); setTimeout(() => { fertig(e); zu(); }, 230); return; }
+    const seite = dx < 0 ? 1 : -1;
+    schieben(e, -seite * weit, 140);
+    setTimeout(() => {
+      const da = !e.hidden; fertig(e);
+      if (!da) { zu(); return; }   // inzwischen unten einen Reiter angetippt
+      const n = $('s-' + ziel); schieben(n, seite * weit * 0.6, 0); seiteZeigen(ziel); void n.offsetWidth; schieben(n, 0, 240);
+      setTimeout(() => { fertig(n); zu(); }, 250);
+    }, 140);
+  };
+  haupt.addEventListener('touchstart', ev => {
+    ende({ type: 'touchcancel' });   // zweiter Finger: Seite wieder gerade rücken
+    const t = ev.touches[0], z = ev.target;
+    if (laeuft || ev.touches.length !== 1 || $('inhalt').hidden || wischOffen || t.clientX < 24 || t.clientX > innerWidth - 24) return;   // am Rand gehört die Geste dem iPhone
+    if (z.closest('input, select, textarea, .wisch-knopf') || rollt(z)) return;
+    i = SEITEN.findIndex(s => !$('s-' + s).hidden);
+    if (i < 0) return;
+    el = $('s-' + SEITEN[i]); posten = !!z.closest('.wisch'); x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); dx = 0; zieht = false;
+    // Direkt am Ziel, damit das Ende auch ankommt, wenn die Seite währenddessen neu gezeichnet wird.
+    for (const n of ['touchend', 'touchcancel']) z.addEventListener(n, ende, { once: true });
+  }, { capture: true, passive: true });
+  haupt.addEventListener('touchmove', ev => {
+    if (!el) return;
+    const mx = ev.touches[0].clientX - x0, my = ev.touches[0].clientY - y0;
+    if (!zieht) {
+      if (Math.abs(mx) < 10 && Math.abs(my) < 10) return;
+      if (ev.touches.length !== 1 || Math.abs(mx) < Math.abs(my) * 1.3 || (posten && mx < 0)) { el = null; return; }
+      zieht = true; haupt.classList.add('wechselt');
+    }
+    ev.preventDefault();
+    dx = mx;
+    schieben(el, SEITEN[i + (dx < 0 ? 1 : -1)] ? dx : dx * 0.22, 0);   // am ersten und letzten Reiter nur ein Stück, wie ein Gummiband
+  }, { capture: true, passive: false });
+  haupt.addEventListener('click', ev => { if (Date.now() - sperre < 350) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+})();
 
 // ---------- Finanzen ----------
 let F = null, finFilter = '', finOffen = new Set(), finLaeuft = false;
